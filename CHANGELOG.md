@@ -5,6 +5,26 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+**Windows and Linux: sleep, media controls and more.**
+
+### Added
+
+- **Sleep the computer** from the Power card, or when a timed keep-awake session or your AI agents are done.
+- **Now playing** with play, pause and skip: any player that offers the desktop controls on Linux (browsers, Spotify,
+  VLC), and whatever Windows' own media controls show.
+- **Linux: keep awake while an app is full screen**, on X11 with `xprop`. Wayland tells no other program.
+
+### Changed
+
+- **Windows and Linux say "tray" where they said "menu bar",** and leave out sentences about things only macOS has.
+
+### Fixed
+
+- Linux: the graphics temperature shows with the `nouveau` and `radeon` drivers too.
+- The Now playing buttons stay in place when the track's line changes.
+
 ## 5.1.7
 
 **A bar of hidden icons, eight new plugins, traffic per app on Linux and a plainer Settings.**
