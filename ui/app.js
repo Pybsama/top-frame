@@ -3589,7 +3589,7 @@
     return c;
   }
 
-  async function loadPlugins() { if (!tools.plugin || tools.plugin.loaded) return; tools.plugin.loaded = true; if (window.TopFramePlugins?.render) await window.TopFramePlugins.render(tools.plugin, call); else tools.plugin.textContent = "Plugin interface unavailable."; }
+  async function loadPlugins() { if (!tools.plugin || tools.plugin.loaded) return; tools.plugin.loaded = true; if (window.TopFramePlugins?.render) await window.TopFramePlugins.render(tools.plugin, call, tools.pluginRest); else tools.plugin.textContent = "Plugin interface unavailable."; }
   function buildPlugins(host) { const p = host || $("#p-plugins"); if (!p) return; p.replaceChildren(); tools.plugin = el("div", "plugin-panel"); tools.plugin.loaded = false; p.append(tools.plugin); }
 
   // ---- plugins on the dashboard (optional, off by default; switched in Settings › Plugins)
@@ -5389,7 +5389,7 @@
 
   function backupGroups() {
     const ta = el("textarea"), msg = el("div", "msg"), bar2 = el("div", "pill"), wrap = el("div", "set col");
-    ta.rows = 7; ta.placeholder = "Paste exported settings here to import them";
+    ta.rows = 3; ta.placeholder = "Paste exported settings here to import them";
     bar2.append(
       btn("Export", async () => { await flushSave(); const r = await call("settings_export"); if (ok(r)) ta.value = r; say(msg, r, ok(r) && (await copyText(r)) ? "Copied to the clipboard" : "Select and copy the text"); }),
       btn("Save to Downloads", async () => {
@@ -5436,11 +5436,7 @@
     const listBackups = async () => {
       const rows = await call("settings_backups");
       if (!ok(rows) || !Array.isArray(rows)) { backups.replaceChildren(el("p", "msg err", errText(rows))); return; }
-      if (!rows.length) {
-        const none = btn("Restore backup", () => {}); none.disabled = true;
-        backups.replaceChildren(el("p", "muted", "No automatic backups yet."), none);
-        return;
-      }
+      if (!rows.length) { backups.replaceChildren(el("p", "muted", "No automatic backups yet.")); return; }
       backups.replaceChildren(...rows.map((b) => {
         const row = el("div", "set"), when = `${b.date || b.name} · ${(b.bytes / 1024).toFixed(1)} KB`;
         row.append(el("div", "t", when), btn("Restore", async () => {
@@ -5500,8 +5496,8 @@
     exW.append(ex, exMsg);
     // #B5: which power-helper backend this copy uses, and whether it is installed yet.
     const ph = ctxData.helper, phGroup = macOnly(group("Power helper",
-      row("Backend", ph ? `This copy uses the ${ph.backend === "smappservice" ? "SMAppService" : "LaunchDaemon"} path` : "Unknown", null),
-      note(ph ? (ph.installed ? (ph.current ? "Installed and up to date." : "An older helper is installed; it is replaced the next time a privileged action needs a newer one.") : "Not installed yet. It is installed the first time a feature that needs it runs.") : "The backend could not be read.")));
+      row("What it is for", "A small background tool for the few things macOS wants your password for, such as staying awake with the lid closed", null),
+      note(ph ? (ph.installed ? (ph.current ? "Installed and up to date." : "An older helper is installed; it is replaced the next time a privileged action needs a newer one.") : "Not installed yet. It is installed the first time a feature that needs it runs.") : "Could not tell whether it is installed.")));
     const wnBox = el("div", "md-whatsnew"); wnBox.hidden = true;
     const wnBtn = btn("Show release notes", async () => {
       wnBox.hidden = !wnBox.hidden; wnBtn.setAttribute("aria-expanded", String(!wnBox.hidden));
@@ -5586,11 +5582,12 @@
       group("Startup",
         loginRow(),
         macOnly(adv(row("Show in the Dock", "Top Frame is a menu bar app and hides its Dock icon by default", onoff(S, "dock_icon")))),
-        macOnly(row("Install updates automatically", "Checks every 6 hours, installs while Top Frame is idle, then restarts it. Checks each download's SHA-256 hash.", onoff(S, "update_check"))),
+        macOnly(row("Install updates automatically", "Looks every 6 hours, installs while you are not using Top Frame and restarts it. Each download is checked first", onoff(S, "update_check"))),
         adv(row("Beta updates", "Also offer pre-releases.", onoff(S, "update_beta")))),
-      group("Timer", row("Play a sound when the timer ends", "Also at each Pomodoro switch.", onoff(S, "timer_sound"))),
-      macOnly(group("Screenshots", row("Also copy screenshots to the clipboard", "Screenshots are always saved to Downloads and shown in Finder", onoff(S, "screenshot_clipboard")))),
-      macOnly(group("Speed test", row("Run on a schedule", "Results show in the Tools tab. Skipped on metered Wi-Fi and in power bank mode", (() => {
+      group("Timer, screenshots and speed test",
+        row("Play a sound when the timer ends", "Also at each Pomodoro switch.", onoff(S, "timer_sound")),
+        macOnly(row("Also copy screenshots to the clipboard", "Screenshots are always saved to Downloads and shown in Finder", onoff(S, "screenshot_clipboard"))),
+        macOnly(row("Run a speed test on a schedule", "Results show in the Tools tab. Skipped on metered Wi-Fi and in power bank mode", (() => {
         const c = select([[0, "Off"], [1, "Every hour"], [2, "Every 2 hours"], [4, "Every 4 hours"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Once a day"]], () => S.speed_every_h ?? 0, (v) => (S.speed_every_h = v));
         c._settingPath = settingPath(S, "speed_every_h");
         return c;
@@ -5616,6 +5613,7 @@
       silent: "Low Power Mode on and notifications muted",
       battery: "Low Power Mode on",
     };
+    const cap = (n) => n[0].toUpperCase() + n.slice(1);
     const summary = (o) => {
       const failed = (o && o.failed) || [];
       if (!o || !o.profile) return failed.length ? "Some settings could not be changed" : "Back to how it was";
@@ -5625,11 +5623,12 @@
     const draw = (st) => {
       if (!ok(st)) { say(msg, st); pills.replaceChildren(); return; }
       pills.replaceChildren(...(st.available || []).map((name) => {
-        const b = btn(name[0].toUpperCase() + name.slice(1), async (el2) => {
+        const b = btn(cap(name), async (el2) => {
           el2.disabled = true; const r = await call("profile_set", { name }); el2.disabled = false;
           if (ok(r)) { draw(r.status); toast(summary(r.outcome)); } else say(msg, r);
         });
-        if (name === st.active) b.classList.add("on");
+        if (name === st.active) b.classList.add("primary");
+        b.setAttribute("aria-pressed", String(name === st.active));
         return b;
       }), btn("Restore", async (el2) => {
         el2.disabled = true; const r = await call("profile_restore"); el2.disabled = false;
@@ -5637,14 +5636,14 @@
       }, "mini"));
       msg.className = "msg";
       const held = (st.applied || []).length;
-      msg.textContent = st.active
-        ? HELP[st.active] + (held ? ` \u00b7 ${held} setting${held === 1 ? "" : "s"} held; Restore puts them back.` : "")
-        : "No profile: the Mac is as you left it.";
+      // What a button does is said before it is pressed.
+      if (st.active) msg.textContent = `${cap(st.active)} is on: ${HELP[st.active]}.` + (held ? ` Restore puts ${held === 1 ? "that setting" : `those ${held} settings`} back.` : "");
+      else msg.replaceChildren(...(st.available || []).filter((n) => HELP[n]).map((n) => el("div", "", `${cap(n)}: ${HELP[n]}.`)));
     };
     call("profiles").then(draw);
     return group("Focus & energy profiles", pills, msg,
       row("Follow the power adapter", "Performance on the adapter, Battery on battery. Never asks for a password", onoff(P, "auto")),
-      note("Silent and Performance can pause Spotlight indexing and Time Machine backups, which asks for your password once. Battery only uses Low Power Mode, so automatic switching never interrupts you."));
+      note("Pausing Spotlight and Time Machine, or putting them back, asks for your password. Automatic switching never does that."));
   }
 
   const ACCENTS = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#64d2ff"];
@@ -5789,12 +5788,14 @@
     const redrawKeys = () => { const clashes = hotkeyClashes(ctxData.hotkeys.map((h) => ({ id: h.id, keys: hotkeyNow(h) }))); recs.forEach((r) => r(clashes)); };
     const rows = ctxData.hotkeys.map((h) => {
       const b = el("button", "keyrec"), cur = () => hotkeyNow(h);
+      const reset = btn("Default", () => { delete S.hotkeys[h.id]; conflict.replaceChildren(); save(); redrawKeys(); }, "mini");
       const conflict = el("div", "msg err"), dupes = el("div", "msg err");
       // The button shows only the keys, so its name carries the action too.
       const draw = (clashes) => {
         b.textContent = accelText(cur()); b.setAttribute("aria-label", `${h.what} shortcut: ${b.textContent}`); b.classList.remove("rec");
         const also = ctxData.hotkeys.filter((o) => clashes ? clashes[h.id]?.includes(o.id) : false).map((o) => o.what);
         dupes.textContent = also.length ? `Also used by ${also.join(", ")}. Only one of them works.` : "";
+        reset.style.visibility = cur() === h.default ? "hidden" : ""; // only where there is something to undo
       };
       recs.push(draw);
       const stop = () => { document.removeEventListener("keydown", onKey, true); stopRecording = null; redrawKeys(); };
@@ -5823,7 +5824,7 @@
       b.addEventListener("blur", () => { if (b.classList.contains("rec")) stop(); });
       draw(null);
       const ctl = el("div", "field-col");
-      ctl.append(wrapEl("pill", b, btn("Default", () => { delete S.hotkeys[h.id]; conflict.replaceChildren(); save(); redrawKeys(); }, "mini")), conflict, dupes);
+      ctl.append(wrapEl("pill", b, reset), conflict, dupes);
       return row(h.what, null, ctl);
     });
     redrawKeys();
@@ -5831,7 +5832,7 @@
     SHORTCUTS.forEach(([k, t, scope]) => keys.append(el("kbd", "", keyHint(k)), el("span", "", scope ? `${t} (${scope})` : t)));
     w.append(keys);
     return [
-      group("Anywhere on the Mac", note("Click a shortcut, then press the new keys. Delete switches it off, Esc cancels. One another app already uses is skipped."), ...rows),
+      group("Anywhere on the Mac", note("Click a shortcut, then press the new keys. Delete switches it off, Esc cancels. If another app already uses a combination, Top Frame skips it."), ...rows),
       group("In the dashboard", w),
     ];
   }
@@ -6311,7 +6312,7 @@
       installed.add(entry.id);
       // The manager below keeps its own copy of the list: rebuild it so a new install shows at once.
       if (window.TopFramePlugins && tools.plugin) { tools.plugin.loaded = false; loadPlugins(); }
-      msg.className = "msg"; msg.textContent = `${r.name || nameOf(entry)} ${r.enabled ? "installed again. It is still on." : "installed, switched off. Turn it on below."}`;
+      msg.className = "msg"; msg.textContent = `${r.name || nameOf(entry)} ${r.enabled ? "installed again. It is still on." : "installed, switched off. Enable it under Your plugins, above."}`;
       drawList();
       if (openEntry && openEntry.id === entry.id) drawDetail(entry);
     };
@@ -6416,7 +6417,7 @@
           if (openEntry && openEntry.id === entry.id) drawDetail(entry);
         }, "danger"));
       }
-      side.append(el("small", "sub", installed.has(entry.id) ? "Installed · switch it on below, or remove it here." : "Copies it to this Mac. Nothing runs until you switch it on below."));
+      side.append(el("small", "sub", installed.has(entry.id) ? "Installed · enable it under Your plugins, or remove it here." : "Copies it to this Mac. Nothing runs until you enable it."));
       head.append(tile, copy, side);
       detailView.append(back, head);
       if (typeof entry.preview === "string" && entry.preview) {
@@ -6474,15 +6475,16 @@
       drawList();
     };
     load();
-    const head = el("div", "set col"); head.append(el("div", "t", "Search the store"), search);
+    const head = el("div", "set col"); head.append(search);
     return group("Plugin store", head, rows, msg,
-      note("Every plugin in this store is verified by Top Frame: checked against the plugin rules, run under the app's sandbox, tested to work with the app and alongside the other store plugins, and removed in one click together with its script, saved values and history. They add 0 MB to Top Frame — a plugin is a short script that runs and exits; the RAM on a card is the peak of one measured run, and the stars say how well it works out of the box (5 = a local read with nothing to set up). Plugins you install from outside the store (a folder, pasted JSON, a gallery id) are not verified by Top Frame and are your own responsibility."));
+      note("Every plugin here is verified by Top Frame and runs in a sandbox. Click one to see what it does and what it asks for. The stars say how little it needs setting up."));
   }
 
   function pluginGroups() {
-    const host = el("div", "dvr-host");
-    buildPlugins(host); loadPlugins();
-    return [pluginStoreGroup(), host];
+    // What you have, then the store, then the rest.
+    const host = el("div", "dvr-host"), rest = el("div", "dvr-host");
+    tools.pluginRest = rest; buildPlugins(host); loadPlugins();
+    return [host, pluginStoreGroup(), rest];
   }
 
   async function buildSettings() {

@@ -660,6 +660,8 @@ input.find { width: 100%; margin-top: 10px; }
 .plugin-paste .muted { margin: 0; }
 .plugin-install input { flex: 1; min-width: 0; }
 .plugin-list { display: grid; gap: 10px; }
+.plugin-other > summary { padding: 7px 0; cursor: pointer; }
+.plugin-other .plugin-head { justify-content: flex-start; margin-bottom: 10px; }
 .plugin-card { padding: 13px 14px; border-radius: calc(14px * var(--sq)); background: var(--well); }
 .plugin-card.broken { opacity: 0.72; border: 1px dashed var(--edge); }
 .plugin-title { display: grid; min-width: 0; }

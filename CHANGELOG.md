@@ -5,6 +5,15 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+### Changed
+
+- **Settings › Plugins shows your plugins first,** each with where it shows, how often it runs and whether it uses the network. The
+  store follows, and the other ways to add a plugin are folded at the end.
+- **Settings › General says what Performance, Silent and Battery do before you press one,** and highlights the one that is on.
+- **Settings › Shortcuts offers “Default” only on a shortcut you changed,** and About says in plain words what the power helper is for.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**
