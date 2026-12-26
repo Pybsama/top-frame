@@ -49,11 +49,22 @@
     return box;
   };
 
+  // What you open most comes first, counted with the finder's picks (`iconUses` in app.js).
+  const uses = () => { try { const u = JSON.parse(pref("icon-uses") || "{}"); return u && typeof u === "object" ? u : {}; } catch (_) { return {}; } };
+  const countUse = (id) => {
+    const u = uses(); u[id] = (Number(u[id]) || 0) + 1;
+    // Halved now and then, so an icon you used a lot last year does not stay on top.
+    if (Math.max(...Object.values(u)) > 50) Object.keys(u).forEach((k) => { u[k] = Math.floor(u[k] / 2); if (!u[k]) delete u[k]; });
+    try { localStorage.setItem("bw-icon-uses", JSON.stringify(u)); } catch (_) { /* private mode */ }
+  };
+  const mostUsedFirst = (items) => { const u = uses(); return items.slice().sort((a, b) => (Number(u[b.id]) || 0) - (Number(u[a.id]) || 0)); };
+
   // One click, one action: a second one before the window is gone does nothing.
   let used = false;
   const act = async (cmd, args) => {
     if (used) return;
     used = true;
+    if (cmd === "hidden_open") countUse(args.id);
     await call(cmd, args);
     close();
   };
@@ -86,7 +97,7 @@
 
   const draw = (answer) => {
     const items = (answer && answer.items) || [];
-    const usual = items.filter((i) => !i.always), always = items.filter((i) => i.always);
+    const usual = mostUsedFirst(items.filter((i) => !i.always)), always = mostUsedFirst(items.filter((i) => i.always));
     const parts = [];
     if (answer && answer.__error) parts.push(el("p", "empty", "The hidden icons could not be read"));
     else if (!items.length) parts.push(el("p", "empty", "No hidden icon is running"));

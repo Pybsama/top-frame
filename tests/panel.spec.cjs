@@ -85,6 +85,14 @@ test("typing narrows the icons, Return opens the first and Escape clears before 
   await expect.poll(() => asked(page, "hidden_open")).toEqual([{ id: "sys:6", right: false }]);
 });
 
+test("what you open most comes first the next time", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Dropbox" }).click();
+  await expect.poll(() => asked(page, "close_window")).toHaveLength(1);
+  await page.reload();
+  await expect(page.locator(".item .name")).toHaveText(["Dropbox", "Safari", "Tailscale", "Wi-Fi", "Clock", "Updater"]);
+});
+
 test("a bar started ahead of the click waits for it, then reads the icons again", async ({ page }) => {
   await page.addInitScript(() => { window.__WARM = true; });
   await open(page);
