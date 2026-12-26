@@ -39,7 +39,7 @@ Legend: ✅ done · 🟡 partly · ❌ not implemented.
 | Reveal by clicking empty menu bar space, middle click | ✅ both (empty-space click is opt-in; clicks that open a menu or hit an icon are ignored) |
 | Auto-hide after a delay or on click elsewhere | ✅ |
 | Animation styles (instant, smooth, fade) | ❌ macOS' own animation |
-| Panel or row with hidden icons, type to find | 🟡 the chevron can list them in a menu (5.1), and the finder opens an icon's real menu; no floating panel |
+| Panel or row with hidden icons, type to find | ✅ the chevron can show them in a small bar below it, or list them in a menu; type to find with the finder |
 | Search the menu bar (⌥⌘K) | ✅ ⌥⌘K, a few letters, Return: the icon's real menu opens, hidden or not (5.1, needs Accessibility). Short names, most used first, a shortcut per icon |
 | Order the real icons | 🟡 from Settings or `topframe move A after B` (5.1, needs Accessibility); not put back by itself when macOS shifts one |
 | Icons that come back when they matter | ✅ Battery and Wi-Fi rules (5.1), and conditions of your own for any icon |
@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 partly · ❌ not implemented.
 | Search and open any item from the keyboard | ✅ ⌥⌘K (needs Accessibility) |
 | Tighter item spacing | ✅ |
 | Your own menu bar items from scripts | ✅ plugins |
-| A second bar for hidden items | 🟡 the chevron can list them in a menu |
+| A second bar for hidden items | ✅ a small bar under the chevron (off unless you pick it) |
 | Menu bar colors, gradients and outlines | ❌ |
 | macOS before 27 | ❌ hiding needs macOS 27 |
 

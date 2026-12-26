@@ -5,6 +5,15 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+### Added
+
+- **A bar of hidden icons under the chevron.** Set Settings › Hide icons › Chevron click to "Shows them in a bar below":
+  the menu bar stays as it is, and a small bar under the chevron shows the hidden icons. A click opens that icon's menu,
+  a right click its right-click menu, and Always Hidden icons sit apart. Arrows and Return work, Escape closes it. It is
+  off unless you pick it, and the menu is opened the same way as from the list (Accessibility).
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**
