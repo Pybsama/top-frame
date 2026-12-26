@@ -834,6 +834,7 @@ body.lights-on .app, body.lights-on .shell { padding-top: 58px; }
 .large-text .list .proc-row > span:first-child { flex-basis: 130px; white-space: nowrap; }
 .large-text .plugin-srow-info { flex-basis: 130px; }
 .large-text .plugin-srow .pill { flex: 0 1 auto; }
+.np .grow { flex: 1; min-width: 0; } /* the buttons stay put when the words change */
 .large-text .np { flex-wrap: wrap; }
 .large-text .np .grow { flex-basis: 100%; }
 .large-text .approw .grow { flex-basis: auto; }

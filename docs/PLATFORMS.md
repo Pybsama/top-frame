@@ -23,16 +23,18 @@ your machine" until you have run it.
 | Notifications | yes (`osascript`) | yes (a toast, sent through PowerShell) | yes (`notify-send`, from libnotify) |
 | Copy buttons | yes | yes (`clip`) | yes, with `wl-copy`, `xclip` or `xsel` installed |
 | Keep awake | yes (`caffeinate`) | yes (`SetThreadExecutionState`) | yes (`systemd-inhibit`, needs systemd; with "keep the display on" and GNOME, `gnome-session-inhibit` instead, which also stops the screensaver) |
+| Sleep and lock: the dashboard buttons, and sleep when a session or the agents are done | yes; the display alone can be put to sleep too | yes (`SetSuspendState`, `LockWorkStation`) | yes with systemd and logind (`systemctl suspend`, `loginctl lock-session`) |
 | Ping and DNS probes | yes | yes (ICMP, with TCP 443 fallback) | yes (ICMP, with TCP 443 fallback) |
 | Keep-awake triggers: a running app, an AI agent at work | yes | yes; an agent counts as working by its processor use only, because Windows does not say when a console got output | yes (`/proc`, and the time of the last terminal output) |
 | Keep-awake trigger: external display | yes | yes (`QueryDisplayConfig`) | yes (`/sys/class/drm`) |
 | Keep-awake trigger: during calls | yes | yes, from the list behind Windows' own microphone and camera icons | microphone only (`/proc/asound`); Bluetooth headsets are not seen |
 | Keep-awake trigger: while audio plays | yes | yes, from the default output's level meter; it holds for 30 seconds of silence | yes (`/proc/asound`); Bluetooth headphones are not seen |
-| Keep-awake trigger: full-screen app | yes | yes (`SHQueryUserNotificationState`) | no; the trigger is not offered |
+| Keep-awake trigger: full-screen app | yes | yes (`SHQueryUserNotificationState`) | X11 sessions with `xprop`; on Wayland the trigger is not offered |
 | Bluetooth devices: keep-awake trigger and battery levels | yes | no; the trigger is not offered | yes: names from `bluetoothctl`, levels from `/sys/class/power_supply` for the devices that report one there |
 | Idle time (breaks reset after idle) | yes | yes (`GetLastInputInfo`) | yes where logind reports `IdleHint` (GNOME, KDE and most desktops); otherwise 0, so breaks need a manual reset |
 | Wi-Fi name, signal, channel, nearby networks | yes | yes (WLAN API; the name through WinRT). No access point address, link speed or generation: Windows gives those only to apps allowed under Location. No on/off switch | yes with `iw` or NetworkManager installed. Scanning and the on/off switch need NetworkManager (`nmcli`) |
 | Per-app network | yes | no (Windows gives the counters only to administrators) | yes with `ss` (iproute2): the TCP connections of your own programs. HTTP/3 and other users' traffic count as Other |
+| Now playing: the track, play, pause and skip | Music and Spotify | any app the system's media controls show | any player that answers over MPRIS (browsers, Spotify, VLC and most others) |
 | Temperatures and fans | yes | no (no hwmon-style reader yet) | yes, from `/sys/class/hwmon`; the card stays empty when the kernel exposes none |
 | Power rails and clocks | yes | no | no |
 | Hide and reveal menu bar icons | yes | not applicable | not applicable |
@@ -49,7 +51,7 @@ your machine" until you have run it.
 - **No menu bar.** Windows and Linux get one tray icon. On Windows its tooltip carries the same text the macOS
   bar shows, and a click opens the dashboard. On Linux the same readings stand as a
   label beside the icon where the desktop shows one (GNOME with AppIndicator support; KDE leaves it out). The tray
-  protocol there reports no clicks to Top Frame: a click opens the menu. Settings › Menu bar › Tray icon puts the CPU
+  protocol there reports no clicks to Top Frame: a click opens the menu. Settings › Tray › Tray icon puts the CPU
   load, the memory in use or the battery level into the icon itself on both. Starting Top Frame again opens the dashboard on both. Per-module tray items, folders and icon hiding are
   macOS features.
 - **Sensors, per-app network on Windows.** Power rails and clock speeds have no reader off macOS.

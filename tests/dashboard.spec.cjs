@@ -2516,6 +2516,44 @@ test("Windows and Linux leave out what needs macOS and use Ctrl", async ({ page 
   for (const c of ["top_net", "net_mon", "now_playing", "dns_info", "sys_toggles", "charge_get", "lid_status"]) expect(await page.evaluate((n) => window.__cmds.includes(n), c), c).toBe(false);
 });
 
+test("Linux shows what a media player plays", async ({ page }) => {
+  await answers(page, () => {
+    const platform = { native: false, os: "linux", system_stats: true, battery: true, wifi: true, media_controls: true, icon_hiding: false, keep_awake: true, charge_limit: false, lid_action: false };
+    window.__own = { media: () => null, now_playing: () => ({ app: "Test Player", state: "paused", track: "A Song", artist: "Someone" }) };
+    for (const c of ["dash", "ctx"]) window.__own[c] = async (args, next) => { const d = await next(); return d && typeof d === "object" ? { ...d, platform } : d; };
+  });
+  await page.goto("/index.html#mock");
+  await expect(page.locator("#platform-note")).not.toContainText("media controls");
+  await page.getByRole("tab", { name: "Tools" }).click();
+  const card = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: "Now playing" }) });
+  await expect(card).toContainText("Someone · Test Player · paused");
+  await card.getByRole("button", { name: "Play or pause" }).click();
+  await expect.poll(() => page.evaluate(() => window.__cmds.includes("media"))).toBe(true);
+});
+
+test("the welcome page on Linux speaks of the tray and how to open the dashboard from it", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-welcome");
+  await expect(page.getByText("Then pick Open Dashboard from its menu.")).toBeVisible();
+  await expect(page.getByText("The order, the look and more readings are in Tray.")).toBeVisible();
+  await expect(page.locator(".content").getByText(/menu bar/i).filter({ visible: true })).toHaveCount(0);
+});
+
+test("Linux offers sleep, but not for the display alone", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-tools");
+  const power = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: /^Power$/ }) });
+  await expect(power.getByRole("button", { name: "Sleep computer" })).toBeVisible();
+  await expect(power.getByRole("button", { name: "Sleep display" })).toBeHidden();
+  await power.getByRole("button", { name: "Sleep computer" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sleep the computer now?");
+  await page.goto("/index.html#mock-settings");
+  await page.reload();
+  await page.getByRole("searchbox").fill("timed session ends");
+  const ends = page.locator(".set", { hasText: "When a timed session ends" }).locator("select");
+  await expect(ends.locator("option")).toHaveText(["Do nothing", "Sleep the computer"]);
+});
+
 for (const traffic of [true, false]) test(`Linux ${traffic ? "with" : "without"} a traffic reading ${traffic ? "lists" : "leaves out"} the apps on the network`, async ({ page }) => {
   await page.addInitScript((traffic) => { window.__traffic = traffic; }, traffic);
   await answers(page, () => {
@@ -2623,7 +2661,10 @@ test("Settings on Windows and Linux leaves out what needs macOS", async ({ page 
   await expect(page.getByText("While a Bluetooth device is connected")).toHaveCount(0);
   await expect(page.getByText("Keeps the computer awake while a coding agent")).toBeVisible();
   await expect(page.locator(".content .set:visible, .content .msg:visible").filter({ hasText: /\b(the|your|this) Mac\b/i })).toHaveCount(0);
-  await page.locator(".nav", { hasText: "Menu bar" }).click();
+  // No menu bar here: the section is named after the tray.
+  await expect(page.locator(".nav", { hasText: "Menu bar" })).toHaveCount(0);
+  await page.locator(".nav", { hasText: "Tray" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tray" })).toBeVisible();
   await expect(page.locator(".mods2 .modrow", { hasText: "Copy stats" })).toHaveCount(1); // folded until opened
   for (const name of ["Lid action", "Power bank mode", "Scheduled power", "Numbers only"]) await expect(page.locator(".mods2 .modrow", { hasText: name })).toHaveCount(0);
   // Readings that only a Mac has are not offered as modules or cards.

@@ -10,9 +10,11 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const initialState = window.__INITIAL_STATE__ || {};
   try { delete window.__INITIAL_STATE__; } catch (_) { window.__INITIAL_STATE__ = null; }
-  /** Off macOS there is no Mac and no Finder: the same sentence speaks of the computer. */
-  const plainText = (t) => (typeof t === "string" && /Mac\b|Finder/.test(t) && portable()
-    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder") : t);
+  /** Off macOS there is no Mac, Finder or menu bar: the same sentence speaks of the computer and the tray. */
+  const plainText = (t) => (typeof t === "string" && /Mac\b|Finder|[Mm]enu bar/.test(t) && portable()
+    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder").replace("Sleep Mac", "Sleep computer").replace(/^Mac on /, "Computer on ")
+      // "menu bar" only where it names where Top Frame sits: the credits keep their words.
+      .replace(/\b((?:in|to|from|changes) (?:the|your)) menu bar\b/gi, "$1 tray").replace(/\b([Mm])enu bar (item|app)\b/g, "tray $2").replace(/^Menu bar$/, "Tray").replace("Settings › Menu bar", "Settings › Tray") : t);
   const plainTree = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, t = plainText(n.data); if (t !== n.data) n.data = t; } };
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -751,7 +753,7 @@
     if (id === "privacy") return p.os === "windows"; // Linux has no reading for the camera
     return !(MAC_READINGS.includes(id) || (p.bluetooth === false && ["bt", "btbatt"].includes(id)) || (p.sensors === false && ["temp", "fan"].includes(id)));
   };
-  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
+  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
   const card = (title, ico, right) => {
     const c = tpl(`<section class="card"><div class="ch">${badge(ico)}<div class="ct"></div><div class="grow"></div><div class="cv" data-r="cv"></div></div></section>`);
     const ct = $(".ct", c); ct.textContent = title; ct.id = c._ctId = "card-t" + (++gid); ct.setAttribute("role", "heading"); ct.setAttribute("aria-level", "3"); c.setAttribute("role", "group"); c.setAttribute("aria-labelledby", ct.id); const r = refs(c); if (right != null) r.cv.textContent = right; c.cv = r.cv;
@@ -2790,7 +2792,7 @@
     rows.forEach((r) => {
       const li = liRow(hostLabel(r.server) + (r.system ? "  (system)" : "") + (r === best && rows.length > 1 ? " · fastest" : ""), r.ms == null ? "no reply" : ms(r.ms)), preset = !r.system && !portable() && DNS_PRESET_OF[r.server];
       // The tag says which resolver was asked: the Mac's own setting, or a public one queried directly.
-      if (r.system) li.title = "The DNS server your Mac uses by default";
+      if (r.system) li.title = plainText("The DNS server your Mac uses by default");
       if (preset && r.ms != null) {
         const b = btn("Use", async () => { b.disabled = true; const x = await call("dns_set", { preset }); b.disabled = false; toast(done(x) ? `DNS: ${preset}` : errText(x), !done(x)); if (done(x)) loadDns(); }, "mini qb");
         b.title = `Use ${preset} for this network (asks for your password)`; b.setAttribute("aria-label", `Use ${r.server} as DNS`);
@@ -3085,7 +3087,7 @@
     chg.append(cRow, cMsg);
 
     const power = card("Power", "power"), pRow = el("div", "pill");
-    pRow.append(macOnly(btn("Sleep display", () => call("power_action", { action: "display" }).then(failToast))), macOnly(btn("Sleep Mac", async () => { if (!(await window.TopFrameDialogs.confirm("Sleep the Mac now? Downloads, calls and any running job stop until you wake it.", { title: "Sleep the Mac?", confirmLabel: "Sleep", danger: true }))) return; failToast(await call("power_action", { action: "sleep" })); })), btn("Lock screen", () => call("power_action", { action: "lock" }).then(failToast)));
+    pRow.append(macOnly(btn("Sleep display", () => call("power_action", { action: "display" }).then(failToast))), btn("Sleep Mac", async () => { if (!(await window.TopFrameDialogs.confirm(plainText("Sleep the Mac now? Downloads, calls and any running job stop until you wake it."), { title: plainText("Sleep the Mac?"), confirmLabel: "Sleep", danger: true }))) return; failToast(await call("power_action", { action: "sleep" })); }), btn("Lock screen", () => call("power_action", { action: "lock" }).then(failToast)));
     const lpRow = macOnly(el("div", "pill"));
     lpRow.append(el("span", "sub", "Low Power Mode for"), ...[[30, "30 min"], [60, "1 h"], [120, "2 h"]].map(([m, label]) => btn(label, async () => { const r = await call("low_power_timer", { minutes: m }); toast(done(r) ? `Low Power Mode for ${label}` : errText(r), !done(r)); }, "mini")), btn("Cancel timer", async () => { const r = await call("low_power_timer", {}); toast(done(r) ? "Low Power timer cancelled" : errText(r), !done(r)); }, "mini"));
     power.append(pRow, lpRow);
@@ -3167,7 +3169,7 @@
     const startTimer = async () => { const m = minutesFrom(tIn.value); if (m == null) { toast("Type minutes (45), 1h 30m or a time (6:30 pm or 18:30)", true); return; } const r = await call("timer_start", { secs: m * 60 }); toast(ok(r) ? `Timer: ${dur(m * 60)}` : errText(r, "start the timer"), !ok(r)); };
     tIn.addEventListener("keydown", (e) => { if (e.key === "Enter") startTimer(); });
     tCustom.append(tIn, btn("Start", startTimer));
-    timer.append(tRow, tCustom, el("div", "sub", "Notifies you when it ends. Add the Timer module to the menu bar to watch it count down."));
+    timer.append(tRow, tCustom, el("div", "sub", "Notifies you when it ends." + (portable() ? "" : " Add the Timer module to the menu bar to watch it count down.")));
     const pomo = (work, rest, rounds) => async () => { const r = await call("pomodoro_start", { work, rest, rounds }); toast(done(r) ? `Pomodoro: ${work} min of focus` : errText(r, "start the Pomodoro"), !done(r)); };
     const pmRow = el("div", "pill"); pmRow.style.marginTop = "10px"; tools.pomoInfo = el("div", "sub");
     pmRow.append(btn("Pomodoro 25 / 5", pomo(25, 5, 4)), btn("50 / 10", pomo(50, 10, 3)));
@@ -3202,7 +3204,7 @@
       btn("Login Items settings", async () => failToast(await call("open_login_settings"))));
     su.append(suRow, el("div", "sub", "Read-only: nothing is changed here. Login items are read through System Events, so macOS asks once for permission."), suList, suMsg);
 
-    // Now playing (Music or Spotify, whichever plays; neither is ever launched).
+    // Now playing: Music or Spotify on a Mac (neither is ever launched), any media player on Linux.
     const np = card("Now playing", "music"), npInfo = el("div", "grow"), npRow = el("div", "np");
     let npApp = "";
     const media = (action) => async () => { if (!npApp) return; const r = await call("media", { app: npApp, action }); if (!done(r)) toast(errText(r, "control playback"), true); setTimeout(tools.npRefresh, 350); };
@@ -3210,7 +3212,7 @@
     np.append(npRow); np.hidden = true;
     tools.npRefresh = async () => {
       tools.npAt = Date.now();
-      if (portable()) return;
+      if (portable() && !(lastDash || ctxData)?.platform?.media_controls) return;
       const r = await call("now_playing");
       npApp = ok(r) && r ? r.app : ""; np.hidden = !npApp;
       if (npApp) swap(npInfo, [r.track, r.artist, r.state].join("|"), () => [el("b", "", r.track || "Nothing playing"), el("small", "", [r.artist, r.app, r.state === "paused" ? "paused" : ""].filter(Boolean).join(" · "))]);
@@ -3383,8 +3385,8 @@
     sel.setAttribute("aria-label", "Runtime mode");
     sel.addEventListener("change", async () => { sel.disabled = true; const r = await call("mode", sel.value ? { name: sel.value } : { name: "off" }); sel.disabled = false; if (!ok(r)) { toast(errText(r), true); return; } drawMode(r); });
     const undo = btn("Undo automatic switch", async () => { const r = await call("mode", { name: "undo" }); if (ok(r)) drawMode(r); else toast(errText(r), true); }); undo.hidden = true;
-    const drawMode = (r) => { if (!ok(r)) return; undo.hidden = !r.automatic; const active = (r.requested || "").replace(/_/g, "-"); sel.value = active; msg.textContent = (DOES[active] || "") + (r.pending ? " Switching in a moment." : ""); };
-    msg.textContent = DOES[""];
+    const drawMode = (r) => { if (!ok(r)) return; undo.hidden = !r.automatic; const active = (r.requested || "").replace(/_/g, "-"); sel.value = active; msg.textContent = plainText(DOES[active] || "") + (r.pending ? " Switching in a moment." : ""); };
+    msg.textContent = plainText(DOES[""]);
     c.append(wrapEl("pill", sel, undo), msg);
     (tools.sec?.mode || p).append(c); tools.mode = { sel, msg, draw: drawMode };
   }
@@ -3803,7 +3805,7 @@
     const host = $("#p-ov"); if (!host) return;
     const existing = $("#platform-note");
     if (!plat || plat.native) { existing?.remove(); return; }
-    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic };
+    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic, "media controls": !!plat.media_controls };
     const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins"];
     if (tools.sec) set(tools.sec.bar.firstChild, "This computer");
     const tray = plat.tray_hosting === false ? "No tray icon: this desktop has no tray host. On GNOME, install the AppIndicator and KStatusNotifierItem Support extension, then log in again." : "";
@@ -4227,7 +4229,7 @@
     const redraw = () => {
       rebuild(wrap, () => !S.bar.length ? [el("div", "sub", "Nothing yet. Add a reading below.")] : S.bar.map((id) => {
         const name = modName(id), r = el("div", "modrow"), extra = isExtra(id);
-        const rm = btn("Remove", () => { S.bar = S.bar.filter((m) => m !== id); save(); redraw(); }, "mini"); rm.setAttribute("aria-label", "Remove " + name + " from the menu bar");
+        const rm = btn("Remove", () => { S.bar = S.bar.filter((m) => m !== id); save(); redraw(); }, "mini"); rm.setAttribute("aria-label", plainText("Remove " + name + " from the menu bar"));
         const opts = STYLE_OPTS[id], styles = STYLES.filter(([v]) => opts && opts.includes(v));
         const sel = extra || !opts ? el("span") : select(styles, () => (styles.some(([v]) => v === S.widgets[id]) ? S.widgets[id] : "auto"), (v) => { if (v === "auto") delete S.widgets[id]; else S.widgets[id] = v; });
         if (sel.tagName === "SELECT") { sel.setAttribute("aria-label", name + " style"); macOnly(sel); } // the picture is drawn on macOS only
@@ -5211,7 +5213,7 @@
     const avRow = (title, sub, key, reader) => (plat[reader] === false ? null : row(title, sub, onoff(S.awake, key)));
     const A = S.awake, list = (get, setv, ph) => text(() => (get() || []).join(", "), (v) => setv(v.split(",")), ph);
     const num = (title, sub, key, max, suffix) => row(title, sub, amount(A, key, 0, max, suffix));
-    const SLEEPS = portable() ? [] : [["display", "Sleep the display"], ["sleep", "Sleep the Mac"]];
+    const SLEEPS = [...(portable() ? [] : [["display", "Sleep the display"]]), ["sleep", "Sleep the Mac"]]; // `el` says "computer" off macOS
     const lidToggle = (agents) => {
       const i = checkbox("sw", agents ? A.agent_lid : A.lid);
       i.addEventListener("change", async () => {
@@ -5570,7 +5572,7 @@
       chips.append(checkLabel(label, S.bar.includes(id), (on) => { S.bar = on ? [...S.bar.filter((m) => m !== id), id] : S.bar.filter((m) => m !== id); save(); })));
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Show in the menu bar");
     const bar = el("div", "set col"), barText = el("div", "t", "Show in the menu bar");
-    barText.append(el("small", "", "Three is a good start. The order, the look and more readings are in Menu bar.")); bar.append(barText, chips);
+    barText.append(el("small", "", "Three is a good start. The order, the look and more readings are in " + (portable() ? "Tray." : "Menu bar."))); bar.append(barText, chips);
     const go = (id) => btn("Open", () => openSection(id), "mini");
     const more = (title, sub, id) => { const g = go(id); g.setAttribute("aria-label", "Open " + title); return row(title, sub, g); };
     const wifiMsg = el("div", "msg");
@@ -5580,7 +5582,9 @@
     return [
       group("Set up", bar, loginRow()),
       group("How to use it",
-        row("Click a reading", "Opens the dashboard. Right-click opens the menu.", null),
+        // A Linux tray reports no clicks: its menu is what opens.
+        ctxData.platform?.os === "linux" ? row("Click the tray icon", "Then pick Open Dashboard from its menu.", null)
+          : row(portable() ? "Click the tray icon" : "Click a reading", "Opens the dashboard. Right-click opens the menu.", null),
         macOnly(row("Nothing in the menu bar?", "macOS may ask you to allow Top Frame first.", btn("Open Menu Bar settings", () => call("open_menubar_settings").then(failToast), "mini")))),
       done,
       group("When you want more",
@@ -5809,7 +5813,7 @@
         (() => { const w = el("div", "set col"); w.append(el("div", "t", "Accent colour"), sw); return w; })(),
         row("Text size", null, look([["90", "Smaller"], ["100", "Default"], ["110", "Larger"], ["125", "125%"], ["150", "150%"], ["200", "200%"]], "textsize", "100")),
         row("Density", "Compact fits more cards on screen", look([["", "Comfortable"], ["compact", "Compact"]], "density", ""))),
-      group("Theme", galRow, note("Themes colour the dashboard and this window. The menu bar keeps macOS's own look."),
+      group("Theme", galRow, note("Themes colour the dashboard and this window." + (portable() ? "" : " The menu bar keeps macOS's own look.")),
         row("Theme during a Focus", "The window uses this theme while a Focus is on", look([["", "No change"], ...THEMES.map((t) => [t.id, t.name])], "focus-theme", ""))),
       fold(group("Theme gallery", galleryHead, gallery), false, "Download more themes"),
       fold(group("Snow and lights",
@@ -6153,7 +6157,7 @@
         c && c.design_voltage_v ? ["Voltage used", `${c.design_voltage_v.toFixed(1)} V (${c.voltage_source === "pack" ? "from the battery" : "nominal"})`] : null,
       ], ...(life ? [lifeBar] : []));
       healthNote.textContent = b.health != null
-        ? "Health is what the battery holds now against what it was built for. Apple calls 80% or more normal. macOS smooths its own Maximum Capacity, so that can read higher. The bar shows the charge cycles used of those it is rated for."
+        ? "Health is what the battery holds now against what it was built for. " + (portable() ? "" : "Apple calls 80% or more normal. macOS smooths its own Maximum Capacity, so that can read higher. ") + "The bar shows the charge cycles used of those it is rated for."
         : "This battery does not report a capacity, so health cannot be read here.";
 
       kvs(saveRows, [
@@ -6211,10 +6215,10 @@
       energyRows.replaceChildren(...(r.top && r.top.length
         ? r.top.map((e) => liRow(e.name, `${e.share_pct.toFixed(0)}% · ${e.pct.toFixed(1)}% of battery`))
         : [el("div", "sub", "Nothing used measurable CPU yet.")]));
-      energyNote.textContent = (r.estimate_note
+      energyNote.textContent = plainText((r.estimate_note
         ? r.estimate_note[0].toUpperCase() + r.estimate_note.slice(1) + ". Taken while the dashboard is open or the Mac is on battery, so a game or video encoder can rank too low."
         : "Estimated from each app's CPU share, while the dashboard is open or the Mac is on battery. GPU and disk work is not counted, so a game or video encoder can rank too low.")
-        + (r.gpu_pct != null && r.gpu_pct >= 40 ? ` GPU was at ${Math.round(r.gpu_pct)}% — GPU work is not attributed to apps, so a GPU-heavy app may sit lower than it deserves.` : "");
+        + (r.gpu_pct != null && r.gpu_pct >= 40 ? ` GPU was at ${Math.round(r.gpu_pct)}% — GPU work is not attributed to apps, so a GPU-heavy app may sit lower than it deserves.` : ""));
     };
     const energyTimer = setInterval(async () => {
       if (!energy.isConnected) return clearInterval(energyTimer);
@@ -6592,14 +6596,14 @@
       if (!SECTION_FIELDS[id]?.length && !sectionPrefKeys[id]) $(".btn", heading)?.remove(); // nothing to reset
       r.content.replaceChildren(heading, el("p", "lead", lead), ...groups);
       const changed = !!$$(".modified", r.content).length;
-      const nav = $(`.nav[data-id=${id}]`, shell); if (nav) { nav.classList.toggle("changed", changed); nav.title = changed ? "Has settings changed from defaults" : title; }
+      const nav = $(`.nav[data-id=${id}]`, shell); if (nav) { nav.classList.toggle("changed", changed); nav.title = changed ? "Has settings changed from defaults" : plainText(title); }
       r.content.scrollTop = 0;
       if (id !== "welcome") try { sessionStorage.setItem("bw-section", id); } catch (_) { /* private mode */ }
     };
     sections.forEach(([id, title, ico]) => {
       if (NAV_GROUP[id]) r.nav.append(el("div", NAV_ADV.has(id) ? "nav-h adv" : "nav-h", NAV_GROUP[id]));
       if (id === "thanks") r.nav.append(el("hr", "nav-sep"));
-      const n = tpl(`<button class="nav" data-id="${id}"><div class="ib">${icon(ico)}</div><span></span></button>`); $("span", n).textContent = title; n.addEventListener("click", () => { find.value = ""; index = null; show(id); applyAdv(); }); if (NAV_ADV.has(id)) n.classList.add("adv"); r.nav.append(n);
+      const n = tpl(`<button class="nav" data-id="${id}"><div class="ib">${icon(ico)}</div><span></span></button>`); $("span", n).textContent = plainText(title); n.addEventListener("click", () => { find.value = ""; index = null; show(id); applyAdv(); }); if (NAV_ADV.has(id)) n.classList.add("adv"); r.nav.append(n);
     });
     // Fewer choices by default: the rarely needed ones wait behind one switch.
     const advSw = checkbox("sw sm", pref("adv", "") === "1");
