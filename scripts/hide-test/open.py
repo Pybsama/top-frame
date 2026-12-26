@@ -192,8 +192,9 @@ def hidden_bar():
 
 soon(lambda: "test.menu.a" not in icons())
 # A CI Mac has notices on screen by now, and they lie over the bar, where the tap below would hit them.
-sh("killall", "NotificationCenter")
-time.sleep(3)
+cleared = sh(work / "click", "clear")
+print("notices closed:", cleared.stdout.strip() or cleared.stderr.strip(), flush=True)
+time.sleep(1)
 said = topframe("bar")
 check(soon(lambda: hidden_bar() is not None, 10), "the bar of hidden icons opens", said)
 frame = hidden_bar()

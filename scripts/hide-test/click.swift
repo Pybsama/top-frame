@@ -1,5 +1,6 @@
 // click: prints whether Top Frame's dashboard is on screen.
 // click bar: prints where the bar of hidden icons is, or null.
+// click clear: closes the notices macOS has on screen, and prints how many times it closed one.
 // click X Y 0 tap: one click there.
 // click X Y REST [px]: moves the pointer to X Y (points from the top left, or pixels), waits REST ms, clicks, and prints
 // as JSON whether the dashboard was there before the click, whether the app in front changed while the pointer only
@@ -34,7 +35,28 @@ func front() -> pid_t {
     RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) // NSWorkspace learns of a change here
     return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
 }
+/// Closes one notice, or one stack of them, somewhere at or under this element. A notice has "Close" (a stack
+/// "Clear All") as an action of its own, which works wherever it lies and without the pointer.
+func closeNotice(_ element: AXUIElement, _ depth: Int = 0) -> Bool {
+    var actions: CFArray?
+    AXUIElementCopyActionNames(element, &actions)
+    for action in actions as? [String] ?? [] where action.contains("Close") || action.contains("Clear") {
+        if AXUIElementPerformAction(element, action as CFString) == .success { return true }
+    }
+    var children: CFTypeRef?
+    AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children)
+    return depth < 12 && (children as? [AXUIElement] ?? []).contains { closeNotice($0, depth + 1) }
+}
 if CommandLine.arguments.dropFirst().first == "bar" { print(hiddenBar().map { "\($0)" } ?? "null"); exit(0) }
+if CommandLine.arguments.dropFirst().first == "clear" {
+    var closed = 0
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui") {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        while closed < 20, closeNotice(root) { closed += 1; usleep(800_000) }
+    }
+    print(closed)
+    exit(0)
+}
 let number = CommandLine.arguments.dropFirst().compactMap(Double.init)
 guard number.count == 3 else { print(dashboard()); exit(0) }
 let scale = CommandLine.arguments.last == "px" ? NSScreen.main?.backingScaleFactor ?? 1 : 1
