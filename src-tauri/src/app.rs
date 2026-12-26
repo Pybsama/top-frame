@@ -7455,6 +7455,7 @@ async fn cli_action(app: &AppHandle, action: &str, arg: &str) -> Result<Value, S
         }
         "notification-center" => return to_json(icon_open(app, &format!("sys:{CLOCK_ITEM}"), false).await?),
         "reveal-always" => hide_toggle_always(app),
+        "bar" => hidden_bar(app),
         "icons" => return icon_list().await,
         // Whether hovering or a click on empty space brings the icons back: `reveal-on hover off`.
         "reveal-on" => {

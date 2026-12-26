@@ -199,6 +199,7 @@ const GATED: &[Gate] = &[
     ("hide", |c| c.icon_hiding, "hiding menu bar icons"),
     ("reveal", |c| c.icon_hiding, "hiding menu bar icons"),
     ("reveal-all", |c| c.icon_hiding, "hiding menu bar icons"),
+    ("bar", |c| c.icon_hiding, "hiding menu bar icons"),
     ("move", |c| c.icon_hiding, "moving menu bar icons"),
     ("layout", |c| c.icon_hiding, "the menu bar layout"),
     ("charge", |c| c.charge_limit, "the charge limit"),

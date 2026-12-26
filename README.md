@@ -349,7 +349,7 @@ Feature-by-feature tables against **Dimble, PingBar, Stats, iStat Menus, Ampheta
 Thirteen actions about menu bar icons are in the Shortcuts app under **Top Frame** (macOS 14 and later). Everything else is scriptable too, also from Raycast or BetterTouchTool:
 
 ```bash
-topframe toggle | hide | reveal | reveal-all | reveal-always | open | settings
+topframe toggle | hide | reveal | reveal-all | reveal-always | bar | open | settings
 topframe awake on | off          topframe timer 25 | stop | status | pause | resume
 topframe charge 80 | off | full  (battery charge limit)
 topframe pause | resume | status | stats | quit
