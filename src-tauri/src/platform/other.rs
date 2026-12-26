@@ -37,6 +37,16 @@ fn tray_host() -> bool {
     true
 }
 
+#[cfg(target_os = "linux")]
+fn fullscreen_trigger() -> bool {
+    super::av::fullscreen_readable()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn fullscreen_trigger() -> bool {
+    cfg!(windows)
+}
+
 /// Linux: traffic per program comes from `ss`.
 #[cfg(target_os = "linux")]
 fn app_traffic() -> bool {
@@ -74,7 +84,8 @@ pub fn base() -> Capabilities {
         bar_layout_control: false,
         // Windows: its own microphone list and the level meter. Linux: ALSA, where there is a sound card.
         call_audio_triggers: super::av::readable(),
-        fullscreen_trigger: cfg!(windows),
+        // Windows says so itself; Linux asks an X11 window manager.
+        fullscreen_trigger: fullscreen_trigger(),
         // Linux: sysfs and bluetoothctl (see platform::bluetooth). Windows has no reader yet.
         bluetooth: cfg!(target_os = "linux"),
         app_traffic: app_traffic(),

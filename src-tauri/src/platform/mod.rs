@@ -254,7 +254,8 @@ mod tests {
             assert!(c.system_stats && c.battery && c.keep_awake, "the portable core is on Windows and Linux");
             // Sensors depend on the machine on Linux (hwmon), so only the always-missing ones are checked.
             assert!(!c.icon_hiding && !c.charge_limit && !c.bar_layout_control);
-            assert_eq!(c.fullscreen_trigger, current() == Os::Windows);
+            // On Linux it depends on the session: X11 with `xprop`.
+            assert!(current() == Os::Linux || c.fullscreen_trigger == (current() == Os::Windows));
             assert!(c.missing().contains(&"menu bar spacing"), "{:?}", c.missing());
             assert!(c.summary().contains("Not available yet"));
         }
