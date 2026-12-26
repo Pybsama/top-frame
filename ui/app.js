@@ -4558,8 +4558,8 @@
     const list = (S.mode_when ||= []), native = ctxData.platform?.native !== false, box = el("div", "set col"), title = el("div", "t", "Your own rules"), rows = el("div", "when-modes");
     title.append(el("small", "", "The first rule that fits wins. Cooldown and Meeting above come first, Battery Saver above comes last. The mode ends a few seconds after its rule does"));
     const draw = () => rebuild(rows, () => window.TopFrameWhen.rules(list, { key: "mode", options: ALERT_MODES, label: "Mode", save, change: () => { save(); draw(); },
-      // Running apps and the camera are read on a Mac only.
-      apps: ctxData.running || [], without: native ? [] : ["app", "call"] }));
+      // Apps and the camera are read on a Mac only.
+      apps: ctxData.running || [], without: native ? [] : ["app", "front", "fullscreen", "call"] }));
     draw(); box.append(title, rows); return box;
   }
 

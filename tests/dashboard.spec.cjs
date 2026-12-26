@@ -1447,6 +1447,21 @@ test("a hidden icon can come back on conditions of its own", async ({ page }) =>
   await expect.poll(async () => Object.keys((await settingsNow(page)).hide.icon_when)).toEqual(["sys:6"]);
 });
 
+test("an icon or a mode can wait for an app to be in front, or for full screen", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  await page.getByRole("button", { name: "Your own conditions", exact: true }).click(); // folded until opened
+  await page.getByRole("combobox", { name: "Icon that comes back" }).selectOption({ label: "Control Center" });
+  const add = page.getByRole("combobox", { name: "Add a condition for Control Center" });
+  await add.selectOption({ label: "App in front" });
+  await page.getByRole("combobox", { name: "App in front for Control Center" }).selectOption({ label: "Safari" });
+  await add.selectOption({ label: "Full screen" });
+  await expect(page.locator(".layout-rule")).toContainText("Comes back while: Safari is in front · an app is full screen");
+  await expect.poll(async () => (await settingsNow(page)).hide.icon_when["sys:8"]).toMatchObject({ front: "com.apple.Safari", fullscreen: true });
+  await page.getByRole("button", { name: "Remove condition: Full screen, Control Center" }).click();
+  await expect.poll(async () => (await settingsNow(page)).hide.icon_when["sys:8"].fullscreen).toBe(false);
+});
+
 test("a layout can be used by hand or switch by itself", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Hide icons" }).click();

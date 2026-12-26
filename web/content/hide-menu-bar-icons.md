@@ -51,7 +51,7 @@ Settings › Hide icons › **Your own conditions**: choose an icon, then say wh
 - The microphone's app, while the camera or microphone is in use.
 - The battery, below 30% and not on the charger.
 
-You can use the power source, the battery level, a Wi-Fi network, a VPN, an external display, the camera or microphone, a running app, and days and hours. The name of a Wi-Fi network needs Location Services; macOS asks once.
+You can use the power source, the battery level, a Wi-Fi network, a VPN, an external display, the camera or microphone, a running app, the app in front, full screen, and days and hours. The name of a Wi-Fi network needs Location Services; macOS asks once.
 
 ### Switch the whole layout
 

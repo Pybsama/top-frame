@@ -19,6 +19,8 @@
     display: { label: "External display", has: (w) => w.external_display != null, set: (w) => { w.external_display = true; }, clear: (w) => { w.external_display = null; }, text: (w) => (w.external_display ? "external display connected" : "no external display") },
     call: { label: "Camera or microphone in use", has: (w) => !!w.call, set: (w) => { w.call = true; }, clear: (w) => { w.call = false; }, text: () => "camera or microphone in use" },
     app: { label: "App running", has: (w) => !!w.app, set: () => {}, clear: (w) => { w.app = ""; }, text: (w, name) => `${name(w.app)} runs` },
+    front: { label: "App in front", has: (w) => !!w.front, set: () => {}, clear: (w) => { w.front = ""; }, text: (w, name) => `${name(w.front)} is in front` },
+    fullscreen: { label: "Full screen", has: (w) => !!w.fullscreen, set: (w) => { w.fullscreen = true; }, clear: (w) => { w.fullscreen = false; }, text: () => "an app is full screen" },
     time: { label: "Days and hours", has: hasTime, set: (w) => { w.days = [1, 2, 3, 4, 5]; w.from_min = 540; w.to_min = 1020; }, clear: (w) => { w.days = []; w.from_min = 0; w.to_min = 0; },
       text: (w) => [w.days?.length ? DAYS.filter(([d]) => w.days.includes(d)).map(([, n]) => n).join(", ") : "every day", w.from_min !== w.to_min ? `${hhmm(w.from_min)}–${hhmm(w.to_min)}` : ""].filter(Boolean).join(" ") },
   };
@@ -42,6 +44,12 @@
     // Kinds just added that hold no value yet (an app still to be picked), so their row stays.
     const open = new Set();
     const named = (label) => `${label} for ${what}`;
+    const appPick = (key, words, label) => {
+      // macOS's own extras always run and are never in front, so they are no condition.
+      const list = apps.filter((a) => a.id !== "com.apple.systemuiserver");
+      const known = when[key] && !list.some((a) => a.id === when[key]) ? [...list, { id: when[key], name: when[key] }] : list;
+      return [make("span", words), select([["", "Choose an open app…"], ...known.map((a) => [a.id, a.name])], when[key] || "", named(label), (v) => { when[key] = v; if (v) open.delete(key); else open.add(key); change(); })];
+    };
     const controls = {
       power: () => [select([["battery", "On battery"], ["charger", "On the charger"]], when.power, named("Power"), (v) => { when.power = v; change(); })],
       level: () => {
@@ -57,12 +65,9 @@
       vpn: () => [select([["1", "VPN on"], ["", "VPN off"]], when.vpn ? "1" : "", named("VPN"), (v) => { when.vpn = !!v; change(); })],
       display: () => [select([["1", "External display connected"], ["", "No external display"]], when.external_display ? "1" : "", named("External display"), (v) => { when.external_display = !!v; change(); })],
       call: () => [make("span", "Camera or microphone in use")],
-      app: () => {
-        // macOS's own extras always run, so they are no condition.
-        const list = apps.filter((a) => a.id !== "com.apple.systemuiserver");
-        const known = when.app && !list.some((a) => a.id === when.app) ? [...list, { id: when.app, name: when.app }] : list;
-        return [make("span", "This app runs"), select([["", "Choose an open app…"], ...known.map((a) => [a.id, a.name])], when.app || "", named("App"), (v) => { when.app = v; if (v) open.delete("app"); else open.add("app"); change(); })];
-      },
+      app: () => appPick("app", "This app runs", "App"),
+      front: () => appPick("front", "This app is in front", "App in front"),
+      fullscreen: () => [make("span", "An app is full screen")],
       time: () => {
         const days = make("div", "", "mods");
         for (const [day, name] of DAYS) {

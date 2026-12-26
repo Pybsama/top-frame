@@ -5365,7 +5365,10 @@ fn when_tick(app: &AppHandle, cfg: &Settings, snap: &stats::Snapshot, needs: whe
     } else if running.0.is_none_or(|t| t.elapsed() >= Duration::from_secs(3)) {
         *running = (Some(Instant::now()), hide::running_ids());
     }
+    let front = needs.front.then(mouse::frontmost_id).flatten();
     let facts = when::Facts {
+        front: front.as_deref(),
+        fullscreen: needs.fullscreen && fullscreen_now(&st),
         battery: snap.battery.as_ref(),
         ssid: snap.wifi.as_ref().and_then(|w| w.ssid.as_deref()),
         vpn: snap.vpn.is_some(),
