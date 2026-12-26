@@ -8973,7 +8973,6 @@ fn quit_on_signals(app: &AppHandle) {
 }
 
 pub fn run() {
-    crate::mark("run");
     // One tray process per user: a second launch just exits. On Windows and Linux it opens the dashboard first:
     // the tray icon can be tucked away there, or have no place at all (GNOME without the extension).
     if rpc::another_instance_running() {
@@ -8995,7 +8994,6 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            crate::mark("app setup");
             let handle = app.handle().clone();
             let data_dir = if let Some(path) = std::env::var_os("TOPFRAME_CONFIG_DIR") {
                 PathBuf::from(path)
@@ -9096,9 +9094,7 @@ pub fn run() {
                 search_q: Mutex::default(),
             });
 
-            crate::mark("state");
             let parts = build_menu(&handle, &cfg)?;
-            crate::mark("menu");
             let st = handle.state::<AppState>();
             // Plugin items first: macOS puts each new status item at the left end, so creating
             // them before the built-ins keeps them out of the overflow when the bar is full.
@@ -9109,7 +9105,6 @@ pub fn run() {
             }
             bar::rebuild(&handle, &mut lock(&st.bar), &mode_cfg(&st, Arc::new(cfg.clone())), &parts.menu)?;
             layouts::sync_tray(&handle, &cfg.layouts, true)?;
-            crate::mark("bar");
             let _ = st.menu.set(parts);
             sync_schedule_menu(&st, true);
             handle.on_menu_event(|app, ev| on_menu(app, ev.id().as_ref()));
@@ -9140,7 +9135,6 @@ pub fn run() {
                 let _ = handle.set_dock_visibility(true);
             }
 
-            crate::mark("tasks spawned");
             {
                 use tauri_plugin_global_shortcut::ShortcutState;
                 handle.plugin(
@@ -9191,7 +9185,6 @@ pub fn run() {
                 lid_save_armed(&st, false);
                 sync_lid_menu(&st, true);
             }
-            crate::mark("app setup end");
             timer_restore(&handle);
             if cfg.awake.start_at_launch {
                 awake_set(&handle, true);

@@ -5,6 +5,13 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+### Changed
+
+- **A first open of the dashboard or Settings waits a little less on a Mac.** The process that draws the page now starts while the window
+  is still being set up: about 0.3 seconds less on an Apple silicon test Mac (from about 2.1 to 1.8), and 0.1 on an Intel one.
+
 ## 5.1.7
 
 **A bar of hidden icons, eight new plugins, traffic per app on Linux and a plainer Settings.**

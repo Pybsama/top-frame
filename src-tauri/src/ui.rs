@@ -207,7 +207,6 @@ fn recent(closed_at: u64, now: u64) -> bool {
 }
 
 fn open_with(app: &AppHandle, kind: &'static str, anchor: Option<Rect>, welcome: bool, focus: Option<&str>) {
-    crate::mark("OPEN");
     let _one = lock(&STARTING);
     let st = app.state::<AppState>();
     rpc::check_socket();
@@ -277,7 +276,6 @@ fn start(app: &AppHandle, kind: &'static str, anchor: Option<[f64; 4]>, welcome:
         cmd.arg("--anchor").arg(format!("{x},{y},{w},{h}"));
     }
     let Ok(mut child) = cmd.spawn() else { return };
-    crate::mark("spawned");
     let pid = child.id();
     *lock(pid_slot(&st, kind)) = Some(pid);
     if kind == "popover" {
@@ -400,7 +398,6 @@ pub fn close_all(app: &AppHandle) {
 
 #[tauri::command]
 async fn rpc(cmd: String, args: Option<Value>) -> Result<Value, String> {
-    if cmd.starts_with("MARK") { crate::mark(&cmd); return Ok(Value::Null); }
     rpc::call(&cmd, args.unwrap_or(Value::Null)).await
 }
 
@@ -488,12 +485,7 @@ fn lean_webview_config() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewC
         for i in 0..n {
             let f: *mut AnyObject = msg_send![&*features, objectAtIndex: i];
             let key: Option<Retained<NSString>> = msg_send![f, key];
-            let skip = std::env::var("EXP_SKIP").unwrap_or_default();
-            let name = key.map(|k| k.to_string()).unwrap_or_default();
-            if skip.split(',').any(|x| x == name) {
-                continue;
-            }
-            let on = match Some(name.as_str()) {
+            let on = match key.map(|k| k.to_string()).as_deref() {
                 Some("AcceleratedDrawingEnabled" | "PreferPageRenderingUpdatesNear60FPSEnabled") => false,
                 Some("CSSCornerShapeEnabled") => true,
                 _ => continue,
@@ -504,20 +496,22 @@ fn lean_webview_config() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewC
     }
 }
 
+/// Starts WebKit's page process while Tauri is still setting up, not when the page is about to load, so a
+/// first open waits less. WebKit's SPI, checked at runtime: without it the process starts as before.
 #[cfg(target_os = "macos")]
-fn warm_webkit() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewConfiguration>> {
-    use objc2::{msg_send, runtime::AnyObject, sel};
-    let mtm = objc2::MainThreadMarker::new()?;
-    // SAFETY: guarded SPI.
+fn warm_webkit() {
+    use objc2::{msg_send, runtime::AnyObject, sel, MainThreadMarker};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    // SAFETY: documented WKWebViewConfiguration API, then `_warmInitialProcess`, guarded by respondsToSelector:.
     unsafe {
         let cfg = objc2_web_kit::WKWebViewConfiguration::new(mtm);
         let pool: *mut AnyObject = msg_send![&*cfg, processPool];
         let can: bool = msg_send![pool, respondsToSelector: sel!(_warmInitialProcess)];
-        crate::mark(&format!("can warm {can}"));
         if can {
             let _: () = msg_send![pool, _warmInitialProcess];
+            // The page's configuration uses the same pool.
+            std::mem::forget(cfg);
         }
-        Some(cfg)
     }
 }
 
@@ -695,7 +689,6 @@ fn rest_settings(w: tauri::WebviewWindow) {
 /// The window stays hidden until its page is built (no white flash); the page calls this then. Idempotent, so the start-up fallback below can call it too.
 #[tauri::command]
 fn popover_ready(w: tauri::WebviewWindow) {
-    crate::mark("popover_ready");
     if WARM.swap(false, Relaxed) {
         return rest(&w);
     }
@@ -704,7 +697,6 @@ fn popover_ready(w: tauri::WebviewWindow) {
     }
     let _ = w.show();
     let _ = w.set_focus();
-    crate::mark("SHOWN");
     #[cfg(target_os = "macos")]
     {
         // The shadow follows the drawn shape, so refresh it once the first frame is on screen.
@@ -811,12 +803,8 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
             .and_then(Result::ok)
             .unwrap_or(Value::Null)
     });
-    crate::mark("bootstrapped");
     #[cfg(target_os = "macos")]
-    let early = std::env::var_os("EXP_EARLY").is_some().then(warm_webkit);
-    #[cfg(target_os = "macos")]
-    std::mem::forget(early);
-    crate::mark("early done");
+    warm_webkit();
     tauri::async_runtime::set(rt.handle().clone());
     let popover = kind == "popover";
     let builder = tauri::Builder::default();
@@ -828,7 +816,6 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            crate::mark("setup");
             let label = if popover { "popover" } else { "settings" };
             let script = format!(
                 "window.__VIEW='{label}';window.__INITIAL_STATE__={initial};{}{}{}",
@@ -838,14 +825,8 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
                 if popover { "window.__MATERIAL='solid';" } else { "" }
             );
             let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).initialization_script(&script);
-            crate::mark("config..");
-
             #[cfg(target_os = "macos")]
-            let lean = if std::env::var_os("EXP_NOLEAN").is_some() { None } else { lean_webview_config() };
-            #[cfg(target_os = "macos")]
-            crate::mark("..config");
-            #[cfg(target_os = "macos")]
-            let builder = match lean {
+            let builder = match lean_webview_config() {
                 Some(cfg) => builder.with_webview_configuration(cfg),
                 None => builder,
             };
@@ -882,7 +863,6 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
                 let builder = builder.hidden_title(true);
                 builder.build()?
             };
-            crate::mark("window built");
             if popover {
                 listen_for_reopen(app.handle().clone());
                 apply_material(&w, POP_RADIUS);
