@@ -1,0 +1,28 @@
+{
+  "id": "public-holidays",
+  "name": "Public holidays",
+  "description": "The next public holidays of your country or region, and how many days away they are. No key needed.",
+  "entry": "public-holidays.sh",
+  "refreshSeconds": 1800,
+  "timeoutSeconds": 10,
+  "environment": [
+    "HOLIDAY_COUNTRY"
+  ],
+  "plainSettings": [
+    "HOLIDAY_COUNTRY"
+  ],
+  "settingInfo": {
+    "HOLIDAY_COUNTRY": {
+      "label": "Country or region",
+      "hint": "Two letters, for example US or GB. With a region: DE-BY, CH-ZH, US-CA"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 3,
+  "ramMb": 11,
+  "icon": "gift",
+  "category": "data"
+}

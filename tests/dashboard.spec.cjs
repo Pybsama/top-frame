@@ -22,17 +22,19 @@ test("system history renders byte memory, event scrubber and charts", async ({ p
 test("an app code writes a bridge locally", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Plugins" }).click();
+  await page.getByText("Add a plugin another way").click(); // folded until opened
   await page.getByRole("textbox", { name: "Plugin source" }).fill("kiosk");
   await page.getByRole("button", { name: "Install", exact: true }).click();
   // The bridge script is shown first; nothing is written until it is confirmed.
   await expect(page.getByText("Top Frame will write this script as kiosk.sh")).toBeVisible();
   await page.getByRole("button", { name: "Install", exact: true }).last().click();
-  await expect(page.getByText("Kiosk installed disabled")).toBeVisible();
+  await expect(page.getByText("Kiosk installed, switched off")).toBeVisible();
 });
 
 test("settings points at the developer guide", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Plugins" }).click();
+  await page.getByText("Add a plugin another way").click(); // folded until opened
   await expect(page.getByRole("button", { name: "App guide" })).toBeVisible();
 });
 
@@ -120,16 +122,55 @@ test("a store plugin can be removed from its detail page with in-app confirmatio
   await expect(side.getByRole("button", { name: "Install plugin: Humanizer" })).toBeVisible();
 });
 
+test("Settings › Plugins lists your plugins first, in plain words", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Plugins" }).click();
+  const mine = page.getByRole("heading", { name: "Your plugins" }), store = page.getByRole("heading", { name: "Plugin store" });
+  await expect(page.locator(".plugin-card").first()).toBeVisible();
+  expect((await mine.boundingBox()).y).toBeLessThan((await store.boundingBox()).y);
+  await expect(page.locator(".plugin-card", { hasText: "Kiosk" })).toContainText("In the menu bar · runs every 1 min · no network access");
+  await expect(page.getByRole("textbox", { name: "Plugin source" })).toBeHidden();
+});
+
+test("a shortcut offers Default only once it is changed", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Shortcuts" }).click();
+  const row = page.locator(".set", { hasText: "Open the dashboard" }).first(), key = row.locator(".keyrec"), reset = row.getByRole("button", { name: "Default" });
+  await expect(key).toBeVisible();
+  await expect(reset).toBeHidden();
+  const before = await key.textContent();
+  await key.click(); await page.keyboard.press("Alt+Meta+KeyJ");
+  await expect(key).not.toHaveText(before);
+  await reset.click();
+  await expect(key).toHaveText(before);
+  await expect(reset).toBeHidden();
+});
+
+test("Settings › General says what each energy profile does and marks the one in use", async ({ page }) => {
+  await answers(page, () => {
+    let active = null;
+    const st = () => ({ active, available: ["performance", "silent", "battery"], applied: active ? [1, 2] : [] });
+    window.__own = { profiles: st, profile_set: (a) => { active = a.name; return { status: st(), outcome: { profile: a.name, failed: [] } }; } };
+  });
+  await page.goto("/index.html#mock-settings");
+  const silent = page.getByRole("button", { name: "Silent", exact: true });
+  await expect(page.getByText("Silent: Low Power Mode on and notifications muted.")).toBeVisible();
+  await silent.click();
+  await expect(silent).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Silent is on: Low Power Mode on and notifications muted. Restore puts those 2 settings back.")).toBeVisible();
+});
+
 test("a plugin can be pasted as JSON", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Plugins" }).click();
+  await page.getByText("Add a plugin another way").click(); // folded until opened
   const area = page.getByRole("textbox", { name: "Plugin JSON to paste" });
   await expect(area).toBeHidden();
   await page.getByRole("button", { name: "Paste plugin" }).click();
   await expect(area).toBeVisible();
   await area.fill('{"id":"kiosk","name":"Kiosk","entry":"kiosk.sh","script":"kiosk state"}');
   await page.getByRole("button", { name: "Install pasted plugin" }).click();
-  await expect(page.getByText("Kiosk installed disabled")).toBeVisible();
+  await expect(page.getByText("Kiosk installed, switched off")).toBeVisible();
 });
 
 test("removing a plugin requires an in-app confirmation", async ({ page }) => {
@@ -140,6 +181,7 @@ test("removing a plugin requires an in-app confirmation", async ({ page }) => {
   });
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Plugins" }).click();
+  await page.getByText("Add a plugin another way").click(); // folded until opened
   await page.getByRole("textbox", { name: "Plugin source" }).fill("kiosk");
   await page.getByRole("button", { name: "Install", exact: true }).click();
   // The mock ships two demo plugins, so scope every Remove click to the Kiosk card.
@@ -3285,4 +3327,36 @@ test("in the smallest Settings window a system item keeps its menu beside its na
   const gone = page.locator(".when-row > .btn");
   await expect(gone).toHaveCount(4);
   expect(new Set(await gone.evaluateAll((all) => all.map((n) => Math.round(n.getBoundingClientRect().right)))).size).toBe(1);
+});
+
+test("a wide Network tab leaves no hole between cards, and the Tools buttons cover no heading", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto("/index.html#mock-net");
+  await expect(page.locator("#p-net.packed")).toBeVisible();
+  // In each column the next card starts one gap below the one above it.
+  const gaps = () => page.locator("#p-net .card:visible").evaluateAll((cards) => {
+    const columns = {};
+    for (const card of cards) { const box = card.getBoundingClientRect(); (columns[Math.round(box.left)] ||= []).push(box); }
+    return Object.values(columns).flatMap((c) => c.sort((a, b) => a.top - b.top).slice(1).map((box, i) => Math.round(box.top - c[i].bottom)));
+  });
+  await expect.poll(async () => Math.max(...(await gaps()))).toBeLessThanOrEqual(16);
+  await page.locator("#tabs button[data-t=tools]").click();
+  const bar = await page.locator(".tjump").boundingBox(), heading = await page.locator("#p-tools > .tsec > h2").first().boundingBox();
+  expect(heading.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
+test("a small tile shows its whole number beside its line or bar", async ({ page }) => {
+  for (const [size, text] of [["", "100"], ["compact", "100"], ["compact", "125"]]) {
+    await page.setViewportSize({ width: 380, height: 700 });
+    await page.addInitScript(([size, text]) => { localStorage.setItem("bw-view", "simple"); localStorage.setItem("bw-tilesize", size); localStorage.setItem("bw-textsize", text); }, [size, text]);
+    await page.goto("about:blank");
+    await page.goto("/index.html#mock");
+    await expect(page.locator(".tile .tline").first()).toBeVisible();
+    const cut = await page.locator(".tile:visible b").evaluateAll((all) => all.flatMap((b) => {
+      const was = b.textContent, out = ["100%", "999 ms", "999K/s"].filter((s) => ((b.textContent = s), b.scrollWidth > b.clientWidth));
+      b.textContent = was;
+      return out;
+    }));
+    expect(cut, `${size || "large"} tiles at ${text}%`).toEqual([]);
+  }
 });
