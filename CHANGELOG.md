@@ -7,6 +7,12 @@ features of its own.**
 
 ## Unreleased
 
+### Added
+
+- **Plugins for every day:** Public holidays, UV index and pollen, Earthquakes, Week number.
+- **GitHub stars:** stars, forks, issues and the latest release of up to five repositories, with the stars that came in today.
+- **macOS update:** says when a newer macOS is out and when Apple has stopped repairing yours.
+
 ### Changed
 
 - **Settings › Plugins shows your plugins first,** each with where it shows, how often it runs and whether it uses the network. The
