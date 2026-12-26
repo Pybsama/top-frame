@@ -37,7 +37,7 @@ All of these remove the icon for good. You cannot look at it for a moment and ha
 | --- | --- |
 | Click the chevron, or press <kbd>⌥⌘,</kbd> | Shows **Hidden** |
 | Double-click the chevron, or press <kbd>⌃⌥⌘,</kbd> | Shows everything, also **Always hidden** |
-| Set **Chevron click** to **Shows them in a bar below**, then click the chevron | A small bar under the chevron lists the hidden icons; a click opens that icon's menu and the menu bar stays as it is. Needs the Accessibility permission |
+| Set **Chevron click** to **Shows them in a bar below**, then click the chevron | A small bar under the chevron lists the hidden icons; a click opens that icon's menu and the menu bar stays as it is. A shortcut of your own can open the same bar. Needs the Accessibility permission |
 | Middle click, or rest the pointer in the menu bar | Shows **Hidden**. Needs the Input Monitoring permission |
 | Press <kbd>⌥⌘K</kbd>, type a few letters, press Return | Opens that icon's menu, hidden or not. Needs the Accessibility permission; without it, the icon comes back for a few seconds |
 | Wait until it matters | Battery can come back when it runs low, Wi-Fi when it drops, any other icon on conditions you pick |

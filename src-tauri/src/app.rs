@@ -5082,7 +5082,7 @@ fn register_hotkeys(app: &AppHandle, cfg: &Settings) {
     let mut on = lock(&HOTKEYS_ON);
     on.clear();
     for (id, _, _) in crate::settings::HOTKEYS {
-        let needs_hide = matches!(id, "toggle" | "reveal_all" | "reveal_always" | "find" | "notifications");
+        let needs_hide = matches!(id, "toggle" | "reveal_all" | "reveal_always" | "bar" | "find" | "notifications");
         if needs_hide && !hide::supported() {
             continue;
         }
@@ -5127,6 +5127,7 @@ fn hotkey_action(app: &AppHandle, id: &str) {
         "notifications" => open_notifications(app),
         "reveal_all" => hide_reveal_all(app),
         "reveal_always" => hide_toggle_always(app),
+        "bar" => hidden_bar(app),
         "dashboard" => ui::open(app, "popover", None),
         "find" => ui::open_section_popover(app, "search"),
         "folder_cycle" => {
@@ -6154,6 +6155,22 @@ pub fn chevron_opens_panel(app: &AppHandle) -> bool {
         && hide::mode() == hide::Mode::Hidden
         && !moments::alone()
         && !hide::hides_nothing(&hide_rules(&st, &cfg))
+}
+
+/// The shortcut for the bar of hidden icons, whatever a click on the chevron does. Again, it closes the bar.
+fn hidden_bar(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    if !st.effective_cfg().hide.enabled {
+        ui::open_section(app, "hide");
+        return;
+    }
+    let at = {
+        let bar = lock(&st.bar);
+        bar::chevron_rect(&bar).or_else(|| bar::anchor(&bar))
+    };
+    if let Some(at) = at {
+        ui::toggle_panel(app, at);
+    }
 }
 
 /// A single click on the chevron. With `hide.reveal_as` "panel" the hidden icons show in a small bar

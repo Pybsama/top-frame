@@ -55,10 +55,11 @@ pub static ONLY_PICKS_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::At
 /// The fields `Settings::load` last had to change, as (field, value now in use), for the Settings page.
 static ADJUSTED: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 /// Global shortcuts that can be changed: (id, default accelerator, what it does).
-pub const HOTKEYS: [(&str, &str, &str); 11] = [
+pub const HOTKEYS: [(&str, &str, &str); 12] = [
     ("toggle", "Alt+Cmd+Comma", "Reveal or hide menu bar icons"),
     ("reveal_all", "Ctrl+Alt+Cmd+Comma", "Reveal every icon"),
     ("reveal_always", "", "Reveal only what is Always hidden"),
+    ("bar", "", "Show the hidden icons in a bar under the chevron"),
     ("dashboard", "Alt+Cmd+Period", "Open the dashboard"),
     ("find", "Alt+Cmd+KeyK", "Find a menu bar icon"),
     ("notifications", "", "Open Notification Center"),

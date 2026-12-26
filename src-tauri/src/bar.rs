@@ -1561,6 +1561,11 @@ pub fn anchor(bar: &Bar) -> Option<tauri::Rect> {
     bar.items.iter().filter(|it| placed(it)).find_map(|it| it.tray.rect().ok().flatten())
 }
 
+/// Where the chevron is, if macOS placed it.
+pub fn chevron_rect(bar: &Bar) -> Option<tauri::Rect> {
+    bar.items.iter().filter(|it| it.module == CHEVRON && placed(it)).find_map(|it| it.tray.rect().ok().flatten())
+}
+
 /// Whether macOS left one of our items off the bar: an item it never placed sits at the bottom
 /// of the screen with no height. Happens to items (re)created while icons are hidden.
 pub fn unplaced(bar: &Bar) -> bool {

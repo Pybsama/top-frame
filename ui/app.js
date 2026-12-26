@@ -66,7 +66,7 @@
   const appTraffic = () => !portable() || document.documentElement.classList.contains("app-traffic");
   const trafficOnly = (n) => { n.dataset.traffic = "1"; return n; };
   /** The shortcuts that do something here: those for menu bar icons need macOS (`register_hotkeys` in app.rs). */
-  const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "find", "notifications"].includes(h.id)) : defs);
+  const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "bar", "find", "notifications"].includes(h.id)) : defs);
   const macOnly = (n) => { n.dataset.mac = "1"; return n; };
   /** The backend's message when there is one; otherwise names the action, so "Could not start the timer" beats "Failed". */
   const errText = (v, action) => (v && v.__error) || (action ? `Could not ${action}` : "Failed");
