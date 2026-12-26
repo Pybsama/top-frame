@@ -601,7 +601,7 @@
   const copyReport = () => copyToast(lastDash && reportText(lastDash), "Report copied as Markdown");
   function healthCard() {
     const c = nameCard(tpl(`<section class="card health-card"><div class="ch">${badge("heart")}<div class="ct">Health check</div><div class="grow"></div><span class="chip" data-r="verdict">—</span></div>
-      <div class="health"><div class="hscore" data-r="score"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="trk" cx="32" cy="32" r="27"/><circle class="prg" data-r="arc" cx="32" cy="32" r="27"/></svg><b data-r="n">—</b></div><div class="hlist" data-r="list"></div></div>
+      <div class="health"><div class="hscore" data-r="score"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="trk" cx="32" cy="32" r="27"/><circle class="prg" data-r="arc" cx="32" cy="32" r="27"/></svg><b><span data-r="n">—</span><small aria-hidden="true">of 100</small></b></div><div class="hlist" data-r="list"></div></div>
       <div class="hfoot"><span class="sub grow" data-r="peaks">—</span><button class="link" data-r="copy">Copy report</button></div></section>`));
     const r = refs(c), C = 2 * Math.PI * 27;
     r.arc.style.strokeDasharray = C.toFixed(1);
@@ -2296,7 +2296,7 @@
   const volRow = (v) => {
     const row = el("div", "vol"), top = el("div", "top"), b = bar(0);
     top.append(el("span", "", v.name), el("span", "mut small", "")); row.append(top, b);
-    if (v.mount) { const found = el("div", "sub"), scan = btn("Find large folders", () => findFolders(v, found, scan), ""); row.append(scan, found); }
+    if (v.mount) { const found = el("div", "sub"), scan = btn("Find large folders", () => findFolders(v, found, scan), "mini"); row.append(scan, found); }
     return { row, name: top.firstChild, top: top.lastChild, fill: $("i", b) };
   };
   function updateDisk(s) {
@@ -2313,7 +2313,7 @@
     vols.forEach((v) => { const r = volEls.get(v.mount); if (r) { set(r.name, v.name); set(r.top, `${size(v.used)} of ${size(v.total)}`); const f = v.used / Math.max(1, v.total); meter(r.fill, "width", f, 100 * f + "%"); } });
     const io = [["Read", rate(s.disk_read) + "/s"], ["Write", rate(s.disk_write) + "/s"], smart ? ["Health (SMART)", smart] : null];
     // All physical disks, shown only when they read differently from the startup volume above.
-    if (s.disk_read_all != null && (rate(s.disk_read_all) !== rate(s.disk_read) || rate(s.disk_write_all) !== rate(s.disk_write))) io.splice(2, 0, ["All disks", `R ${rate(s.disk_read_all)}/s · W ${rate(s.disk_write_all)}/s`]);
+    if (s.disk_read_all != null && (rate(s.disk_read_all) !== rate(s.disk_read) || rate(s.disk_write_all) !== rate(s.disk_write))) io.splice(2, 0, ["All disks, read · write", `${rate(s.disk_read_all)}/s · ${rate(s.disk_write_all)}/s`]);
     swap(disk.extra, io.join(), () => [kvEl(io)]);
   }
 
@@ -2641,7 +2641,7 @@
     const naCols = { bps: "Total", rx_bps: "Download", tx_bps: "Upload", name: "App" };
     const naBtns = Object.entries(naCols).map(([k, label]) =>
       btn(label, () => { naSort = k; naBtns.forEach((b, j) => b.classList.toggle("primary", Object.keys(naCols)[j] === k)); drawByApp(); }, "mini"));
-    naHead.append(...naBtns);
+    naHead.append(el("span", "mut small", "Sort by"), ...naBtns);
     function drawByApp() {
       const r = naLast; if (!r) return;
       naLimits.hidden = lastDash?.platform?.os !== "linux";
@@ -3743,7 +3743,7 @@
   function lidText(v) {
     if (!v.supported) return "This Mac has no lid.";
     if (v.pending_left != null) return `Lid closed: ${v.action} in ${v.pending_left} s. Open the lid to cancel.`;
-    if (!v.armed) return "Off. Closing the lid sleeps the Mac as usual." + (v.auto_arm ? " It arms itself again when Top Frame starts." : " Turn on \u201cArm again every time Top Frame starts\u201d to keep it on after a restart.");
+    if (!v.armed) return "Off. Closing the lid sleeps the Mac as usual." + ` Arm it and closing the lid will ${v.action} instead.` + (v.auto_arm ? " It arms itself again when Top Frame starts." : " Turn on \u201cArm again every time Top Frame starts\u201d to keep it on after a restart.");
     return `Armed${v.armed_left != null ? ` for ${dur(v.armed_left)} more` : ""}: closing the lid will ${v.action}.` + (v.skip_next ? " The next close is skipped." : "") + (v.auto_arm ? " Arms itself every time Top Frame starts." : "");
   }
   function lidButtons(v, act) {
@@ -3771,7 +3771,7 @@
     if (d.paused) { cls = "off"; txt = "Paused"; }
     else if (state === "offline" || (best && !first && best.samples > 0)) { cls = "bad"; txt = "Offline"; }
     else if (state === "portal") { cls = "warn"; txt = "Sign-in needed"; }
-    else if (first) { const warn = d.loss_warn_pct ?? 3, bad = d.loss_bad_pct ?? 10; cls = first.loss >= bad ? "bad" : first.loss >= warn ? "warn" : ""; txt = ms(first.last); st0 = `${first.host} · ${first.loss.toFixed(first.loss > 0 && first.loss < 1 ? 1 : 0)}% loss`; }
+    else if (first) { const warn = d.loss_warn_pct ?? 3, bad = d.loss_bad_pct ?? 10; cls = first.loss >= bad ? "bad" : first.loss >= warn ? "warn" : ""; txt = ms(first.last); st0 = `Ping to ${first.host} · ${first.loss.toFixed(first.loss > 0 && first.loss < 1 ? 1 : 0)}% loss`; }
     const st = $("#status"), sc = "status " + cls; if (st.className !== sc) st.className = sc;
     set($("#status-txt"), txt); if (st.title !== st0) st.title = st0;
     set($("#sub"), d.paused ? "Monitoring paused" : `${s.host || "This Mac"}`);

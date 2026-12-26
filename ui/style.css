@@ -1044,7 +1044,8 @@ html.mock-settings .shell { width: min(100%, 900px); height: 100%; max-height: 6
 .hscore svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
 .hscore .trk { fill: none; stroke: var(--track); stroke-width: 6; }
 .hscore .prg { fill: none; stroke: var(--hc, var(--ok)); stroke-width: 6; stroke-linecap: round; }
-.hscore b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.hscore b { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; line-height: 1.1; font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.hscore small { font-size: 10px; font-weight: 400; letter-spacing: 0; color: var(--fg2); }
 /* On a wide window the rows keep their fix-it buttons close instead of at the far edge. */
 .hlist { display: grid; gap: 2px; min-width: 0; max-width: 640px; }
 .hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; padding: 6px 0 6px 8px; }
