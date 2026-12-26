@@ -1426,7 +1426,7 @@
         return wrapEl("", el("div", "t", label), chips);
       };
       const tilesRow = rowOf("Numbers (Simple view)", "tiles", TILE_DEFAULT, TILES, false);
-      const cardsRow = rowOf("Cards (Detailed view)", "cards", CARDS_OFF, CARDS, true);
+      const cardsRow = rowOf("Cards (Simple view shows only Health check and Quick actions)", "cards", CARDS_OFF, CARDS, true);
       const hint = el("div", "hint", "To arrange: drag a card by its header or grip, and drag tiles left, right, up or down. With a grip or a tile focused, the arrow keys move it too. The order is saved on this Mac.");
       const reset = btn("Reset layout", () => {
         setPref("card-order", ""); setPref("tile-order", "");
@@ -2896,12 +2896,12 @@
     b.sync();
     return b;
   };
-  const signalBtn = (r, signal, label, danger = false) => btn(label, async () => {
-    if (signal === "kill" && !(await window.TopFrameDialogs.confirm(`Force-kill ${clean(r.name)} (pid ${r.pid})? Unsaved work may be lost.`, { title: "Force-kill process?", confirmLabel: "Force-kill", danger: true }))) return;
+  const signalBtn = (r, signal, label, danger = false, title = "") => Object.assign(btn(label, async () => {
+    if (signal === "kill" && !(await window.TopFrameDialogs.confirm(`Force quit ${clean(r.name)} (pid ${r.pid})? Unsaved work may be lost.`, { title: "Force quit process?", confirmLabel: "Force quit", danger: true }))) return;
     // A dashboard pause comes back on by itself after 5 minutes (or when Top Frame quits).
     const x = await call("proc_signal", { pid: r.pid, signal, ...(signal === "stop" ? { resume_after: 300 } : {}) });
     toast(ok(x) ? (signal === "stop" ? `${clean(r.name)} paused for 5 min` : `${clean(r.name)}: ${label.toLowerCase()}`) : errText(x), !ok(x)); pollProcs();
-  }, `mini${danger ? " danger" : ""}`);
+  }, `mini${danger ? " danger" : ""}`), { title });
   const reniceControl = (r) => {
     const w = el("span", "proc-nice"), n = el("input"); n.type = "number"; n.min = 0; n.max = 20; n.step = 1; n.value = 10;
     n.title = "Lower this process's priority: 0 normal, 20 lowest. Raising priority needs an administrator, so it is not offered."; n.setAttribute("aria-label", `Priority for ${r.name}`);
@@ -2941,7 +2941,7 @@
   function procRow(r) {
     const li = liRow(clean(r.name), ""), val = li.lastChild, q = quitBtn(r); li.title = "pid " + r.pid; li.tabIndex = 0; li.classList.add("proc-row");
     const more = btn("", () => { const open = li.classList.toggle("open"); more.setAttribute("aria-expanded", open); }, "mini qb more", "more"); more.setAttribute("aria-label", `More actions for ${clean(r.name)}`); more.setAttribute("aria-expanded", "false"); more.title = "Pause, resume, terminate or deprioritize";
-    li.insertBefore(wrapEl("qbs", q, more), val); li.append(wrapEl("pill proc-actions", signalBtn(r, "stop", "Pause"), signalBtn(r, "cont", "Resume"), signalBtn(r, "term", "TERM", true), signalBtn(r, "kill", "KILL", true), reniceControl(r)));
+    li.insertBefore(wrapEl("qbs", q, more), val); li.append(wrapEl("pill proc-actions", signalBtn(r, "stop", "Pause"), signalBtn(r, "cont", "Resume"), signalBtn(r, "term", "Terminate", true, "Asks the process to end (SIGTERM)"), signalBtn(r, "kill", "Force quit", true, "Ends it at once (SIGKILL). Unsaved work is lost"), reniceControl(r)));
     li.sync = (text) => { set(val, text); q.sync(); };
     return li;
   }

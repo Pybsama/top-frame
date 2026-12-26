@@ -349,8 +349,8 @@ test("process controls offer guarded signal and priority actions", async ({ page
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: /More actions for/ }).first().click();
   await expect(page.locator("#p-proc").getByRole("button", { name: "Pause" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "TERM" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "KILL" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terminate" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Force quit" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Set priority" }).first()).toBeVisible();
 });
 
@@ -1509,13 +1509,13 @@ test("destructive actions use in-app confirmations without browser dialogs", asy
   });
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: "More actions for Xcode" }).first().click();
-  const killButton = page.getByRole("button", { name: "KILL", exact: true });
+  const killButton = page.getByRole("button", { name: "Force quit", exact: true });
   await expect(killButton).toBeVisible();
   await killButton.click();
-  let dialog = page.getByRole("dialog", { name: "Force-kill process?" });
+  let dialog = page.getByRole("dialog", { name: "Force quit process?" });
   await expect(dialog.getByText(/Unsaved work may be lost/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Force-kill" }).click();
-  await expect(page.locator("#toast")).toHaveText("Xcode: kill");
+  await dialog.getByRole("button", { name: "Force quit" }).click();
+  await expect(page.locator("#toast")).toHaveText("Xcode: force quit");
 
   await page.goto("/index.html?dialog-test=1#mock-settings");
   await page.getByRole("button", { name: "About" }).click();
@@ -2426,7 +2426,7 @@ test("process rows and their open actions survive a new ranking", async ({ page 
   });
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: "More actions for Xcode" }).first().click();
-  const stop = page.locator("#p-proc").getByRole("button", { name: "TERM" }).first();
+  const stop = page.locator("#p-proc").getByRole("button", { name: "Terminate" }).first();
   await expect(stop).toBeVisible();
   const row = await page.locator("#proc-live .proc-row", { hasText: "Xcode" }).first().elementHandle();
   const first = () => page.locator("#proc-live .proc-row").first().innerText();
