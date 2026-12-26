@@ -562,6 +562,25 @@ fn lean_webview_config() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewC
     }
 }
 
+/// Starts WebKit's page process while Tauri is still setting up, not when the page is about to load, so a
+/// first open waits less. WebKit's SPI, checked at runtime: without it the process starts as before.
+#[cfg(target_os = "macos")]
+fn warm_webkit() {
+    use objc2::{msg_send, runtime::AnyObject, sel, MainThreadMarker};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    // SAFETY: documented WKWebViewConfiguration API, then `_warmInitialProcess`, guarded by respondsToSelector:.
+    unsafe {
+        let cfg = objc2_web_kit::WKWebViewConfiguration::new(mtm);
+        let pool: *mut AnyObject = msg_send![&*cfg, processPool];
+        let can: bool = msg_send![pool, respondsToSelector: sel!(_warmInitialProcess)];
+        if can {
+            let _: () = msg_send![pool, _warmInitialProcess];
+            // The page's configuration uses the same pool.
+            std::mem::forget(cfg);
+        }
+    }
+}
+
 /// Closes the dashboard, or hides it and keeps it ready for `KEEP_S` seconds.
 fn dismiss(w: &tauri::WebviewWindow) {
     let keep = KEEP_S.load(Relaxed);
@@ -850,6 +869,8 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
             .and_then(Result::ok)
             .unwrap_or(Value::Null)
     });
+    #[cfg(target_os = "macos")]
+    warm_webkit();
     tauri::async_runtime::set(rt.handle().clone());
     let popover = kind == "popover";
     let builder = tauri::Builder::default();

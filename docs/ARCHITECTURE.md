@@ -22,6 +22,8 @@ Starting that process takes most of the time an open needs. So on macOS it start
 
 The settings window starts the same way while the pointer rests on the dashboard's Settings button (`settings_soon`, macOS and Linux). It asks `settings_wait` for the click, which answers with the section to open on, or with nothing after 8 seconds, and then the process ends.
 
+On macOS the window process also asks WebKit for its page process before Tauri sets up (`warm_webkit`, a WebKit SPI checked at runtime), instead of when the first page is about to load.
+
 ## Sampling
 
 One thread (`bw-sampler`) wakes every `bar_interval_s` seconds (1 s while a UI process or the timer is running) and builds an `Arc<Snapshot>`:
