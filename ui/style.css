@@ -290,7 +290,7 @@ html:not(.large-text) .stats3 b { white-space: nowrap; }
 .list .li.copy > span:first-child { max-width: 60%; }
 .list .li.copy > span:last-child, .ov-pop-p[data-of=ping] .li > span:last-child { flex: 0 1 auto; text-align: right; overflow-wrap: anywhere; }
 .ov-pop-p[data-of=ping] .li > span:first-child { max-width: 45%; }
-.sub + .list, .msg + .list, .find + .list, .pill + .list, .ubars[hidden] + .list { margin-top: 8px; }
+.sub + .list, .msg + .list, .find + .list, .pill + .list, .kv + .list, .ubars[hidden] + .list { margin-top: 8px; }
 .list + .mut.small, .kv + .mut.small { margin-top: 8px; }
 .speed-res:not(:empty) + .list { margin-top: 12px; }
 .speed-res > .chip { margin-top: 8px; }
@@ -632,6 +632,17 @@ input.find { width: 100%; margin-top: 10px; }
 .tiles.compact .tile .tline { top: 24px; height: 20px; }
 .tiles.compact .tile .tfill { top: 32px; }
 .tiles.compact .tile:has(.tline, .tfill) b { max-width: 66%; }
+/* With less room, in a narrow window or with larger text, the line goes up beside the name: the number gets the whole tile.
+   It starts after the longest name ("Download"). */
+.text-up .tile:has(.tline, .tfill) b { max-width: 100%; }
+.text-up .tile .tline { top: 11px; right: 14px; width: calc(100% - 98px); height: 16px; }
+.text-up .tile .tfill { top: 16px; right: 14px; width: calc(100% - 98px); }
+@media (max-width: 480px) {
+  .text-up .tiles.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile:has(.tline, .tfill) b, .tiles.compact .tile:has(.tline, .tfill) b { max-width: 100%; }
+  .tile .tline, .tiles.compact .tile .tline { top: 11px; right: 14px; width: calc(100% - 98px); height: 16px; }
+  .tile .tfill, .tiles.compact .tile .tfill { top: 16px; right: 14px; width: calc(100% - 98px); }
+}
 /* An odd last tile fills its row instead of leaving a hole (two-column size only). */
 .tiles:not(.compact) > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (min-width: 720px) { .tiles:not(.compact) > .tile:last-child:nth-child(odd) { grid-column: auto; } }
@@ -704,7 +715,11 @@ input.find { width: 100%; margin-top: 10px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   .tiles.compact { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   .seg { width: calc(100% - 24px); max-width: 640px; margin-inline: auto; }
+  .pane > .tjump { overflow: visible; flex-wrap: wrap; } /* a scrolling box gets no height as a grid row: the jump buttons covered the first heading */
 }
+
+.packed:is(.pane, .tsec) { grid-auto-flow: dense; grid-auto-rows: 2px; row-gap: 0; } /* `pack` in app.js */
+.tsec.packed { margin-bottom: -12px; } /* the gap under the last card is the pane's own */
 
 /* Activity rings: four rings around one centre, each named in the list beside them. */
 .rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; align-items: center; }

@@ -33,6 +33,12 @@ features of its own.**
 
 - Tools › Startup no longer lists an item as off when you switched it on after it was installed switched off.
 - Mute microphone now says it cannot when the microphone has no input volume, instead of reporting it as switched on.
+- **A wide dashboard no longer has holes between cards** on the Network and Tools tabs: each card starts right under the one above it, and a
+  card stays in its column while it grows.
+- **Small tiles show the whole number.** In a narrow window or with larger text the line or bar sits beside the name, so a ping or a speed is
+  no longer cut to "2…".
+- **The buttons at the top of Tools no longer cover the first heading** in a wide window.
+- The first hour of the weather forecast has room under the day's numbers.
 
 ## 5.1.6
 

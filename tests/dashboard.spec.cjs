@@ -3287,3 +3287,35 @@ test("in the smallest Settings window a system item keeps its menu beside its na
   await expect(gone).toHaveCount(4);
   expect(new Set(await gone.evaluateAll((all) => all.map((n) => Math.round(n.getBoundingClientRect().right)))).size).toBe(1);
 });
+
+test("a wide Network tab leaves no hole between cards, and the Tools buttons cover no heading", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto("/index.html#mock-net");
+  await expect(page.locator("#p-net.packed")).toBeVisible();
+  // In each column the next card starts one gap below the one above it.
+  const gaps = () => page.locator("#p-net .card:visible").evaluateAll((cards) => {
+    const columns = {};
+    for (const card of cards) { const box = card.getBoundingClientRect(); (columns[Math.round(box.left)] ||= []).push(box); }
+    return Object.values(columns).flatMap((c) => c.sort((a, b) => a.top - b.top).slice(1).map((box, i) => Math.round(box.top - c[i].bottom)));
+  });
+  await expect.poll(async () => Math.max(...(await gaps()))).toBeLessThanOrEqual(16);
+  await page.locator("#tabs button[data-t=tools]").click();
+  const bar = await page.locator(".tjump").boundingBox(), heading = await page.locator("#p-tools > .tsec > h2").first().boundingBox();
+  expect(heading.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
+test("a small tile shows its whole number beside its line or bar", async ({ page }) => {
+  for (const [size, text] of [["", "100"], ["compact", "100"], ["compact", "125"]]) {
+    await page.setViewportSize({ width: 380, height: 700 });
+    await page.addInitScript(([size, text]) => { localStorage.setItem("bw-view", "simple"); localStorage.setItem("bw-tilesize", size); localStorage.setItem("bw-textsize", text); }, [size, text]);
+    await page.goto("about:blank");
+    await page.goto("/index.html#mock");
+    await expect(page.locator(".tile .tline").first()).toBeVisible();
+    const cut = await page.locator(".tile:visible b").evaluateAll((all) => all.flatMap((b) => {
+      const was = b.textContent, out = ["100%", "999 ms", "999K/s"].filter((s) => ((b.textContent = s), b.scrollWidth > b.clientWidth));
+      b.textContent = was;
+      return out;
+    }));
+    expect(cut, `${size || "large"} tiles at ${text}%`).toEqual([]);
+  }
+});
