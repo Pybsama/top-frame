@@ -2596,7 +2596,10 @@ test("Settings on Windows and Linux leaves out what needs macOS", async ({ page 
   await expect(page.getByText("While a Bluetooth device is connected")).toHaveCount(0);
   await expect(page.getByText("Keeps the computer awake while a coding agent")).toBeVisible();
   await expect(page.locator(".content .set:visible, .content .msg:visible").filter({ hasText: /\b(the|your|this) Mac\b/i })).toHaveCount(0);
-  await page.locator(".nav", { hasText: "Menu bar" }).click();
+  // No menu bar here: the section is named after the tray.
+  await expect(page.locator(".nav", { hasText: "Menu bar" })).toHaveCount(0);
+  await page.locator(".nav", { hasText: "Tray" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tray" })).toBeVisible();
   await expect(page.locator(".mods2 .modrow", { hasText: "Copy stats" })).toHaveCount(1); // folded until opened
   for (const name of ["Lid action", "Power bank mode", "Scheduled power", "Numbers only"]) await expect(page.locator(".mods2 .modrow", { hasText: name })).toHaveCount(0);
   // Readings that only a Mac has are not offered as modules or cards.

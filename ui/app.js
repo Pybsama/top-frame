@@ -10,9 +10,11 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const initialState = window.__INITIAL_STATE__ || {};
   try { delete window.__INITIAL_STATE__; } catch (_) { window.__INITIAL_STATE__ = null; }
-  /** Off macOS there is no Mac and no Finder: the same sentence speaks of the computer. */
-  const plainText = (t) => (typeof t === "string" && /Mac\b|Finder/.test(t) && portable()
-    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder").replace("Sleep Mac", "Sleep computer") : t);
+  /** Off macOS there is no Mac, Finder or menu bar: the same sentence speaks of the computer and the tray. */
+  const plainText = (t) => (typeof t === "string" && /Mac\b|Finder|[Mm]enu bar/.test(t) && portable()
+    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder").replace("Sleep Mac", "Sleep computer").replace(/^Mac on /, "Computer on ")
+      // "menu bar" only where it names where Top Frame sits: the credits keep their words.
+      .replace(/\b((?:in|to|from|changes) (?:the|your)) menu bar\b/gi, "$1 tray").replace(/\b([Mm])enu bar (item|app)\b/g, "tray $2").replace(/^Menu bar$/, "Tray").replace("Settings › Menu bar", "Settings › Tray") : t);
   const plainTree = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, t = plainText(n.data); if (t !== n.data) n.data = t; } };
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -2750,7 +2752,7 @@
     rows.forEach((r) => {
       const li = liRow(hostLabel(r.server) + (r.system ? "  (system)" : "") + (r === best && rows.length > 1 ? " · fastest" : ""), r.ms == null ? "no reply" : ms(r.ms)), preset = !r.system && !portable() && DNS_PRESET_OF[r.server];
       // The tag says which resolver was asked: the Mac's own setting, or a public one queried directly.
-      if (r.system) li.title = "The DNS server your Mac uses by default";
+      if (r.system) li.title = plainText("The DNS server your Mac uses by default");
       if (preset && r.ms != null) {
         const b = btn("Use", async () => { b.disabled = true; const x = await call("dns_set", { preset }); b.disabled = false; toast(done(x) ? `DNS: ${preset}` : errText(x), !done(x)); if (done(x)) loadDns(); }, "mini qb");
         b.title = `Use ${preset} for this network (asks for your password)`; b.setAttribute("aria-label", `Use ${r.server} as DNS`);
@@ -3127,7 +3129,7 @@
     const startTimer = async () => { const m = minutesFrom(tIn.value); if (m == null) { toast("Type minutes (45), 1h 30m or a time (6:30 pm or 18:30)", true); return; } const r = await call("timer_start", { secs: m * 60 }); toast(ok(r) ? `Timer: ${dur(m * 60)}` : errText(r, "start the timer"), !ok(r)); };
     tIn.addEventListener("keydown", (e) => { if (e.key === "Enter") startTimer(); });
     tCustom.append(tIn, btn("Start", startTimer));
-    timer.append(tRow, tCustom, el("div", "sub", "Notifies you when it ends. Add the Timer module to the menu bar to watch it count down."));
+    timer.append(tRow, tCustom, el("div", "sub", "Notifies you when it ends." + (portable() ? "" : " Add the Timer module to the menu bar to watch it count down.")));
     const pomo = (work, rest, rounds) => async () => { const r = await call("pomodoro_start", { work, rest, rounds }); toast(done(r) ? `Pomodoro: ${work} min of focus` : errText(r, "start the Pomodoro"), !done(r)); };
     const pmRow = el("div", "pill"); pmRow.style.marginTop = "10px"; tools.pomoInfo = el("div", "sub");
     pmRow.append(btn("Pomodoro 25 / 5", pomo(25, 5, 4)), btn("50 / 10", pomo(50, 10, 3)));
@@ -3343,8 +3345,8 @@
     sel.setAttribute("aria-label", "Runtime mode");
     sel.addEventListener("change", async () => { sel.disabled = true; const r = await call("mode", sel.value ? { name: sel.value } : { name: "off" }); sel.disabled = false; if (!ok(r)) { toast(errText(r), true); return; } drawMode(r); });
     const undo = btn("Undo automatic switch", async () => { const r = await call("mode", { name: "undo" }); if (ok(r)) drawMode(r); else toast(errText(r), true); }); undo.hidden = true;
-    const drawMode = (r) => { if (!ok(r)) return; undo.hidden = !r.automatic; const active = (r.requested || "").replace(/_/g, "-"); sel.value = active; msg.textContent = (DOES[active] || "") + (r.pending ? " Switching in a moment." : ""); };
-    msg.textContent = DOES[""];
+    const drawMode = (r) => { if (!ok(r)) return; undo.hidden = !r.automatic; const active = (r.requested || "").replace(/_/g, "-"); sel.value = active; msg.textContent = plainText(DOES[active] || "") + (r.pending ? " Switching in a moment." : ""); };
+    msg.textContent = plainText(DOES[""]);
     c.append(wrapEl("pill", sel, undo), msg);
     (tools.sec?.mode || p).append(c); tools.mode = { sel, msg, draw: drawMode };
   }
@@ -4187,7 +4189,7 @@
     const redraw = () => {
       rebuild(wrap, () => !S.bar.length ? [el("div", "sub", "Nothing yet. Add a reading below.")] : S.bar.map((id) => {
         const name = modName(id), r = el("div", "modrow"), extra = isExtra(id);
-        const rm = btn("Remove", () => { S.bar = S.bar.filter((m) => m !== id); save(); redraw(); }, "mini"); rm.setAttribute("aria-label", "Remove " + name + " from the menu bar");
+        const rm = btn("Remove", () => { S.bar = S.bar.filter((m) => m !== id); save(); redraw(); }, "mini"); rm.setAttribute("aria-label", plainText("Remove " + name + " from the menu bar"));
         const opts = STYLE_OPTS[id], styles = STYLES.filter(([v]) => opts && opts.includes(v));
         const sel = extra || !opts ? el("span") : select(styles, () => (styles.some(([v]) => v === S.widgets[id]) ? S.widgets[id] : "auto"), (v) => { if (v === "auto") delete S.widgets[id]; else S.widgets[id] = v; });
         if (sel.tagName === "SELECT") { sel.setAttribute("aria-label", name + " style"); macOnly(sel); } // the picture is drawn on macOS only
@@ -5770,7 +5772,7 @@
         (() => { const w = el("div", "set col"); w.append(el("div", "t", "Accent colour"), sw); return w; })(),
         row("Text size", null, look([["90", "Smaller"], ["100", "Default"], ["110", "Larger"], ["125", "125%"], ["150", "150%"], ["200", "200%"]], "textsize", "100")),
         row("Density", "Compact fits more cards on screen", look([["", "Comfortable"], ["compact", "Compact"]], "density", ""))),
-      group("Theme", galRow, note("Themes colour the dashboard and this window. The menu bar keeps macOS's own look."),
+      group("Theme", galRow, note("Themes colour the dashboard and this window." + (portable() ? "" : " The menu bar keeps macOS's own look.")),
         row("Theme during a Focus", "The window uses this theme while a Focus is on", look([["", "No change"], ...THEMES.map((t) => [t.id, t.name])], "focus-theme", ""))),
       fold(group("Theme gallery", galleryHead, gallery), false, "Download more themes"),
       fold(group("Snow and lights",
@@ -6112,7 +6114,7 @@
         c && c.design_voltage_v ? ["Voltage used", `${c.design_voltage_v.toFixed(1)} V (${c.voltage_source === "pack" ? "from the battery" : "nominal"})`] : null,
       ], ...(life ? [lifeBar] : []));
       healthNote.textContent = b.health != null
-        ? "Health is what the battery holds now against what it was built for. Apple calls 80% or more normal. macOS smooths its own Maximum Capacity, so that can read higher. The bar shows the charge cycles used of those it is rated for."
+        ? "Health is what the battery holds now against what it was built for. " + (portable() ? "" : "Apple calls 80% or more normal. macOS smooths its own Maximum Capacity, so that can read higher. ") + "The bar shows the charge cycles used of those it is rated for."
         : "This battery does not report a capacity, so health cannot be read here.";
 
       kvs(saveRows, [
@@ -6170,10 +6172,10 @@
       energyRows.replaceChildren(...(r.top && r.top.length
         ? r.top.map((e) => liRow(e.name, `${e.share_pct.toFixed(0)}% · ${e.pct.toFixed(1)}% of battery`))
         : [el("div", "sub", "Nothing used measurable CPU yet.")]));
-      energyNote.textContent = (r.estimate_note
+      energyNote.textContent = plainText((r.estimate_note
         ? r.estimate_note[0].toUpperCase() + r.estimate_note.slice(1) + ". Taken while the dashboard is open or the Mac is on battery, so a game or video encoder can rank too low."
         : "Estimated from each app's CPU share, while the dashboard is open or the Mac is on battery. GPU and disk work is not counted, so a game or video encoder can rank too low.")
-        + (r.gpu_pct != null && r.gpu_pct >= 40 ? ` GPU was at ${Math.round(r.gpu_pct)}% — GPU work is not attributed to apps, so a GPU-heavy app may sit lower than it deserves.` : "");
+        + (r.gpu_pct != null && r.gpu_pct >= 40 ? ` GPU was at ${Math.round(r.gpu_pct)}% — GPU work is not attributed to apps, so a GPU-heavy app may sit lower than it deserves.` : ""));
     };
     const energyTimer = setInterval(async () => {
       if (!energy.isConnected) return clearInterval(energyTimer);
@@ -6550,14 +6552,14 @@
       if (!SECTION_FIELDS[id]?.length && !sectionPrefKeys[id]) $(".btn", heading)?.remove(); // nothing to reset
       r.content.replaceChildren(heading, el("p", "lead", lead), ...groups);
       const changed = !!$$(".modified", r.content).length;
-      const nav = $(`.nav[data-id=${id}]`, shell); if (nav) { nav.classList.toggle("changed", changed); nav.title = changed ? "Has settings changed from defaults" : title; }
+      const nav = $(`.nav[data-id=${id}]`, shell); if (nav) { nav.classList.toggle("changed", changed); nav.title = changed ? "Has settings changed from defaults" : plainText(title); }
       r.content.scrollTop = 0;
       if (id !== "welcome") try { sessionStorage.setItem("bw-section", id); } catch (_) { /* private mode */ }
     };
     sections.forEach(([id, title, ico]) => {
       if (NAV_GROUP[id]) r.nav.append(el("div", NAV_ADV.has(id) ? "nav-h adv" : "nav-h", NAV_GROUP[id]));
       if (id === "thanks") r.nav.append(el("hr", "nav-sep"));
-      const n = tpl(`<button class="nav" data-id="${id}"><div class="ib">${icon(ico)}</div><span></span></button>`); $("span", n).textContent = title; n.addEventListener("click", () => { find.value = ""; index = null; show(id); applyAdv(); }); if (NAV_ADV.has(id)) n.classList.add("adv"); r.nav.append(n);
+      const n = tpl(`<button class="nav" data-id="${id}"><div class="ib">${icon(ico)}</div><span></span></button>`); $("span", n).textContent = plainText(title); n.addEventListener("click", () => { find.value = ""; index = null; show(id); applyAdv(); }); if (NAV_ADV.has(id)) n.classList.add("adv"); r.nav.append(n);
     });
     // Fewer choices by default: the rarely needed ones wait behind one switch.
     const advSw = checkbox("sw sm", pref("adv", "") === "1");

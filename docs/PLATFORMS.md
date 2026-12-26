@@ -50,7 +50,7 @@ your machine" until you have run it.
 - **No menu bar.** Windows and Linux get one tray icon. On Windows its tooltip carries the same text the macOS
   bar shows, and a click opens the dashboard. On Linux the same readings stand as a
   label beside the icon where the desktop shows one (GNOME with AppIndicator support; KDE leaves it out). The tray
-  protocol there reports no clicks to Top Frame: a click opens the menu. Settings › Menu bar › Tray icon puts the CPU
+  protocol there reports no clicks to Top Frame: a click opens the menu. Settings › Tray › Tray icon puts the CPU
   load, the memory in use or the battery level into the icon itself on both. Starting Top Frame again opens the dashboard on both. Per-module tray items, folders and icon hiding are
   macOS features.
 - **Sensors, per-app network on Windows.** Power rails and clock speeds have no reader off macOS.
