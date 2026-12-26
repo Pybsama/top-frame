@@ -5035,7 +5035,22 @@
       list: "Click the chevron in the menu bar: a menu lists the hidden icons",
     };
     const chevronClick = row("Chevron click", CLICK_SAYS[H.reveal_as] || CLICK_SAYS.bar, revealAs);
-    revealAs.addEventListener("change", () => set($(".t small", chevronClick), CLICK_SAYS[H.reveal_as] || CLICK_SAYS.bar));
+    // Without Accessibility a pick in the bar or the list only brings the icon back for a while, so say so while setting it up.
+    const axHint = el("div");
+    let axTimer = null;
+    const drawAx = async () => {
+      const a = H.reveal_as !== "bar" ? await call("accessibility") : null;
+      const needed = H.reveal_as !== "bar" && ok(a) && a && !a.allowed;
+      if (!needed) { clearInterval(axTimer); axTimer = null; axHint.replaceChildren(); return; }
+      if (!axHint.firstChild) axHint.replaceChildren(wrapEl("perm-hint", note("Until Top Frame has Accessibility, picking an icon there only brings it back to the menu bar for a few seconds."), btn("Allow Accessibility", async () => {
+        const x = await call("accessibility", { ask: true });
+        if (ok(x) && x.allowed) drawAx(); else flash("Switch on Top Frame in the window that opened, then come back");
+      }, "primary")));
+      // Allowed in System Settings, the hint leaves by itself.
+      if (!axTimer) axTimer = setInterval(() => { if (axHint.isConnected) drawAx(); else { clearInterval(axTimer); axTimer = null; } }, 2000);
+    };
+    revealAs.addEventListener("change", () => { set($(".t small", chevronClick), CLICK_SAYS[H.reveal_as] || CLICK_SAYS.bar); drawAx(); });
+    drawAx();
     const out = [], back = group("Bringing icons back",
       row("Chevron in the menu bar", "Click reveals or hides, double-click reveals everything, ⌥-click only what is Always hidden", chevron),
       adv(row("Chevron style", null, choose([["chevron", "Chevrons"], ["wide", "Wide chevron"], ["arrow", "Arrow"], ["dots", "Dots"], ["twodots", "Two dots"], ["dot", "Dot"], ["smalldot", "Small dot"], ["eye", "Eye"], ["line", "Line"], ["circle", "Circle"], ["grid", "Grid"], ["panel", "Panel"]], H, "chevron_style"))),
@@ -5189,7 +5204,7 @@
     })));
     out.unshift(group(null,
       row("Hide menu bar icons", "Turn it on, then pick the icons below. Quitting Top Frame brings every icon back", hideOn),
-      row("Right now", "Reveal leaves out what is Always hidden", now), ...onlyWith(chevron, () => H.chevron, chevronClick), trouble, denied, goneToo,
+      row("Right now", "Reveal leaves out what is Always hidden", now), ...onlyWith(chevron, () => H.chevron, chevronClick, axHint), trouble, denied, goneToo,
       note("Experimental: a hidden app can show for a moment when it starts, and a macOS update can break hiding.")));
     return out;
   }

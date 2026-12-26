@@ -3385,3 +3385,14 @@ test("the bar of hidden icons is at the top of Hide icons and found by what peop
   await page.getByPlaceholder("Search settings").fill("floating bar");
   await expect(page.locator(".content").getByLabel("Chevron click")).toBeVisible();
 });
+
+test("the bar of hidden icons asks for Accessibility while it is missing", async ({ page }) => {
+  await answers(page, () => { let allowed = false; window.__own = { accessibility: (a) => { if (a && a.ask) allowed = true; return { allowed }; } }; });
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  const top = page.locator(".content .group").first(), allow = top.getByRole("button", { name: "Allow Accessibility" });
+  await expect(allow).toHaveCount(0);
+  await top.getByLabel("Chevron click").selectOption("panel");
+  await allow.click();
+  await expect(allow).toHaveCount(0);
+});
