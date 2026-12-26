@@ -247,6 +247,7 @@
     if (/^#[0-9a-f]{6}$/i.test(acc)) st.setProperty("--accent", acc);
     const textScale = Math.min(2, Math.max(0.9, Number(zoom) / 100 || 1));
     h.classList.toggle("large-text", textScale >= 1.5);
+    h.classList.toggle("text-up", textScale > 1);
     if (textScale !== 1) st.setProperty("--zoom", textScale);
     // A light or dark theme sets the window's appearance, so the stylesheet's dark-mode rules follow it.
     const scheme = th.scheme !== "auto" ? th.scheme : mode === "auto" ? "" : mode;
@@ -911,6 +912,7 @@
       }
     });
     buildOverview(); buildNetwork(); buildTools(); buildMode(); buildAgentAudit();
+    keepPacked($("#p-net"), $("#net-live")); $$("#p-tools > .tsec").forEach((n) => keepPacked(n));
     selectTab(window.__TAB && TABS.includes(window.__TAB) ? window.__TAB : "ov", true);
   }
 
@@ -1169,6 +1171,44 @@
     const end = () => { if (endFade !== end) return; endFade = null; old.classList.remove("out"); old.inert = false; old.removeAttribute("aria-hidden"); a.cancel(); done(); };
     endFade = end; a.onfinish = end;
   }
+  /**
+   * Cards of a wide dashboard, in columns without holes: a plain grid starts every row below the tallest card of the last one.
+   * Here a card takes as many 2 px rows as it is high, in the column that is shortest when the page opens. It keeps that column,
+   * so a result that arrives moves only the cards below it.
+   */
+  let packIds = 0;
+  function pack(box, items) {
+    const all = items(), cards = all.filter((n) => n.getClientRects().length), look = getComputedStyle(box);
+    const cols = look.display === "grid" && cards.length ? look.gridTemplateColumns.split(" ").filter((w) => parseFloat(w) > 0).length : 1;
+    const wide = (n) => !n.classList.contains("card"); // a heading or a banner goes across
+    const on = cols > 1 && cards.filter((n) => !wide(n)).length > cols, key = on ? cols + ":" + cards.map((n) => (n.packId ||= ++packIds)).join() : "";
+    const tall = on ? cards.map((n) => { const m = wide(n) ? getComputedStyle(n) : null; return n.offsetHeight + (m ? parseFloat(m.marginTop) + parseFloat(m.marginBottom) : 0); }) : [];
+    const keep = box.packKey === key, ends = Array(cols).fill(0);
+    box.packKey = key;
+    box.classList.toggle("packed", on);
+    if (!keep) for (const n of all) n.style.gridRow = n.style.gridColumn = "";
+    if (!on) return;
+    cards.forEach((n, i) => {
+      const rows = Math.ceil((tall[i] + 12) / 2); // 12: the gap below
+      if (wide(n)) ends.fill(Math.max(...ends) + rows);
+      else {
+        const col = keep ? n.packCol : ends.indexOf(Math.min(...ends));
+        ends[col] += rows; n.packCol = col; n.style.gridColumn = String(col + 1);
+      }
+      n.style.gridRow = `span ${rows}`;
+    });
+  }
+  /** Keeps `box` packed: cards come and go, and change height when results arrive. `inner` holds more of its cards. */
+  function keepPacked(box, inner) {
+    if (!window.ResizeObserver) return;
+    const items = () => [...box.children].flatMap((n) => (n === inner ? [...n.children] : [n]));
+    const seen = new WeakSet(), sizes = new ResizeObserver(() => pack(box, items));
+    const watch = () => { for (const n of items()) if (!seen.has(n)) { seen.add(n); sizes.observe(n); } };
+    const added = new MutationObserver(watch); added.observe(box, { childList: true });
+    if (inner) added.observe(inner, { childList: true });
+    watch();
+  }
+
   function selectTab(t, instant) {
     if (t === "dvr" || t === "plugins") { call("open_settings", { section: t }); return; } // moved into Settings
     const old = $("#p-" + tab), pane = $("#p-" + t), main = pane.parentElement, y = main.scrollTop;
