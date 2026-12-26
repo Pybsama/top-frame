@@ -1162,7 +1162,9 @@ pub fn hottest(t: &[Temp]) -> (Option<Temp>, Option<Temp>) {
 }
 
 fn is_gpu_sensor(label: &str) -> bool {
-    contains_ascii_nocase(label, b"gpu")
+    // amdgpu says so itself; nouveau (NVIDIA) and radeon are Linux chip names too.
+    const NAMES: [&[u8]; 3] = [b"gpu", b"nouveau", b"radeon"];
+    NAMES.iter().any(|name| contains_ascii_nocase(label, name))
 }
 
 fn is_cpu_sensor(label: &str) -> bool {
@@ -1623,6 +1625,8 @@ mod tests {
         assert_eq!(cpu, Some(55.0));
         assert_eq!(gpu, Some(40.0));
         assert_eq!(summarize_temps(&[]), (None, None));
+        // Linux labels are "chip label": the open NVIDIA and old AMD drivers do not say "gpu".
+        assert_eq!(summarize_temps(&[t("nouveau temp1", 44.0), t("radeon edge", 48.0), t("nvme Composite", 30.0)]), (None, Some(46.0)));
         let (hot_cpu, hot_gpu) = hottest(&[t("PMU tdie1", 50.0), t("PMU tdie2", 60.0), t("GPU MTR Temp Sensor1", 40.0)]);
         assert_eq!(hot_cpu.map(|x| (x.label, x.c)), Some(("PMU tdie2".into(), 60.0)), "the hottest CPU sensor, not the average");
         assert_eq!(hot_gpu.map(|x| x.c), Some(40.0));

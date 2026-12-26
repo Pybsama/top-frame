@@ -3582,13 +3582,14 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "topframe"
-version = "5.1.7"
+version = "5.1.8"
 dependencies = [
  "block2",
  "chrono",
  "chrono-tz",
  "core-foundation",
  "getrandom 0.4.4",
+ "gio",
  "glib",
  "io-kit-sys",
  "libc",

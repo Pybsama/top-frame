@@ -349,8 +349,8 @@ test("process controls offer guarded signal and priority actions", async ({ page
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: /More actions for/ }).first().click();
   await expect(page.locator("#p-proc").getByRole("button", { name: "Pause" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "TERM" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "KILL" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terminate" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Force quit" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Set priority" }).first()).toBeVisible();
 });
 
@@ -1447,6 +1447,21 @@ test("a hidden icon can come back on conditions of its own", async ({ page }) =>
   await expect.poll(async () => Object.keys((await settingsNow(page)).hide.icon_when)).toEqual(["sys:6"]);
 });
 
+test("an icon or a mode can wait for an app to be in front, or for full screen", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  await page.getByRole("button", { name: "Your own conditions", exact: true }).click(); // folded until opened
+  await page.getByRole("combobox", { name: "Icon that comes back" }).selectOption({ label: "Control Center" });
+  const add = page.getByRole("combobox", { name: "Add a condition for Control Center" });
+  await add.selectOption({ label: "App in front" });
+  await page.getByRole("combobox", { name: "App in front for Control Center" }).selectOption({ label: "Safari" });
+  await add.selectOption({ label: "Full screen" });
+  await expect(page.locator(".layout-rule")).toContainText("Comes back while: Safari is in front · an app is full screen");
+  await expect.poll(async () => (await settingsNow(page)).hide.icon_when["sys:8"]).toMatchObject({ front: "com.apple.Safari", fullscreen: true });
+  await page.getByRole("button", { name: "Remove condition: Full screen, Control Center" }).click();
+  await expect.poll(async () => (await settingsNow(page)).hide.icon_when["sys:8"].fullscreen).toBe(false);
+});
+
 test("a layout can be used by hand or switch by itself", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Hide icons" }).click();
@@ -1494,13 +1509,13 @@ test("destructive actions use in-app confirmations without browser dialogs", asy
   });
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: "More actions for Xcode" }).first().click();
-  const killButton = page.getByRole("button", { name: "KILL", exact: true });
+  const killButton = page.getByRole("button", { name: "Force quit", exact: true });
   await expect(killButton).toBeVisible();
   await killButton.click();
-  let dialog = page.getByRole("dialog", { name: "Force-kill process?" });
+  let dialog = page.getByRole("dialog", { name: "Force quit process?" });
   await expect(dialog.getByText(/Unsaved work may be lost/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Force-kill" }).click();
-  await expect(page.locator("#toast")).toHaveText("Xcode: kill");
+  await dialog.getByRole("button", { name: "Force quit" }).click();
+  await expect(page.locator("#toast")).toHaveText("Xcode: force quit");
 
   await page.goto("/index.html?dialog-test=1#mock-settings");
   await page.getByRole("button", { name: "About" }).click();
@@ -2411,7 +2426,7 @@ test("process rows and their open actions survive a new ranking", async ({ page 
   });
   await page.goto("/index.html#mock-proc");
   await page.getByRole("button", { name: "More actions for Xcode" }).first().click();
-  const stop = page.locator("#p-proc").getByRole("button", { name: "TERM" }).first();
+  const stop = page.locator("#p-proc").getByRole("button", { name: "Terminate" }).first();
   await expect(stop).toBeVisible();
   const row = await page.locator("#proc-live .proc-row", { hasText: "Xcode" }).first().elementHandle();
   const first = () => page.locator("#proc-live .proc-row").first().innerText();
@@ -2514,6 +2529,44 @@ test("Windows and Linux leave out what needs macOS and use Ctrl", async ({ page 
   await cmd.fill("speed test");
   await expect(page.locator(".cmdk-i", { hasText: "Run a speed test" })).toHaveCount(0);
   for (const c of ["top_net", "net_mon", "now_playing", "dns_info", "sys_toggles", "charge_get", "lid_status"]) expect(await page.evaluate((n) => window.__cmds.includes(n), c), c).toBe(false);
+});
+
+test("Linux shows what a media player plays", async ({ page }) => {
+  await answers(page, () => {
+    const platform = { native: false, os: "linux", system_stats: true, battery: true, wifi: true, media_controls: true, icon_hiding: false, keep_awake: true, charge_limit: false, lid_action: false };
+    window.__own = { media: () => null, now_playing: () => ({ app: "Test Player", state: "paused", track: "A Song", artist: "Someone" }) };
+    for (const c of ["dash", "ctx"]) window.__own[c] = async (args, next) => { const d = await next(); return d && typeof d === "object" ? { ...d, platform } : d; };
+  });
+  await page.goto("/index.html#mock");
+  await expect(page.locator("#platform-note")).not.toContainText("media controls");
+  await page.getByRole("tab", { name: "Tools" }).click();
+  const card = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: "Now playing" }) });
+  await expect(card).toContainText("Someone · Test Player · paused");
+  await card.getByRole("button", { name: "Play or pause" }).click();
+  await expect.poll(() => page.evaluate(() => window.__cmds.includes("media"))).toBe(true);
+});
+
+test("the welcome page on Linux speaks of the tray and how to open the dashboard from it", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-welcome");
+  await expect(page.getByText("Then pick Open Dashboard from its menu.")).toBeVisible();
+  await expect(page.getByText("The order, the look and more readings are in Tray.")).toBeVisible();
+  await expect(page.locator(".content").getByText(/menu bar/i).filter({ visible: true })).toHaveCount(0);
+});
+
+test("Linux offers sleep, but not for the display alone", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-tools");
+  const power = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: /^Power$/ }) });
+  await expect(power.getByRole("button", { name: "Sleep computer" })).toBeVisible();
+  await expect(power.getByRole("button", { name: "Sleep display" })).toBeHidden();
+  await power.getByRole("button", { name: "Sleep computer" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sleep the computer now?");
+  await page.goto("/index.html#mock-settings");
+  await page.reload();
+  await page.getByRole("searchbox").fill("timed session ends");
+  const ends = page.locator(".set", { hasText: "When a timed session ends" }).locator("select");
+  await expect(ends.locator("option")).toHaveText(["Do nothing", "Sleep the computer"]);
 });
 
 for (const traffic of [true, false]) test(`Linux ${traffic ? "with" : "without"} a traffic reading ${traffic ? "lists" : "leaves out"} the apps on the network`, async ({ page }) => {
@@ -2623,7 +2676,10 @@ test("Settings on Windows and Linux leaves out what needs macOS", async ({ page 
   await expect(page.getByText("While a Bluetooth device is connected")).toHaveCount(0);
   await expect(page.getByText("Keeps the computer awake while a coding agent")).toBeVisible();
   await expect(page.locator(".content .set:visible, .content .msg:visible").filter({ hasText: /\b(the|your|this) Mac\b/i })).toHaveCount(0);
-  await page.locator(".nav", { hasText: "Menu bar" }).click();
+  // No menu bar here: the section is named after the tray.
+  await expect(page.locator(".nav", { hasText: "Menu bar" })).toHaveCount(0);
+  await page.locator(".nav", { hasText: "Tray" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tray" })).toBeVisible();
   await expect(page.locator(".mods2 .modrow", { hasText: "Copy stats" })).toHaveCount(1); // folded until opened
   for (const name of ["Lid action", "Power bank mode", "Scheduled power", "Numbers only"]) await expect(page.locator(".mods2 .modrow", { hasText: name })).toHaveCount(0);
   // Readings that only a Mac has are not offered as modules or cards.
@@ -3317,5 +3373,56 @@ test("a small tile shows its whole number beside its line or bar", async ({ page
       return out;
     }));
     expect(cut, `${size || "large"} tiles at ${text}%`).toEqual([]);
+  }
+});
+
+test("the bar of hidden icons is at the top of Hide icons and found by what people call it", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  const top = page.locator(".content .group").first(), click = top.getByLabel("Chevron click");
+  await click.selectOption("panel");
+  await expect(top).toContainText("a small bar under it shows the hidden icons");
+  await page.getByPlaceholder("Search settings").fill("floating bar");
+  await expect(page.locator(".content").getByLabel("Chevron click")).toBeVisible();
+});
+
+test("the bar of hidden icons asks for Accessibility while it is missing", async ({ page }) => {
+  await answers(page, () => { let allowed = false; window.__own = { accessibility: (a) => { if (a && a.ask) allowed = true; return { allowed }; } }; });
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  const top = page.locator(".content .group").first(), allow = top.getByRole("button", { name: "Allow Accessibility" });
+  await expect(allow).toHaveCount(0);
+  await top.getByLabel("Chevron click").selectOption("panel");
+  await allow.click();
+  await expect(allow).toHaveCount(0);
+});
+
+test("with larger text a saved layout keeps its name on a line, and no box sticks out of its group", async ({ page }) => {
+  await page.setViewportSize({ width: 660, height: 900 });
+  await answers(page, () => {
+    localStorage.setItem("bw-textsize", "175"); localStorage.setItem("bw-adv", "1");
+    window.__own = { settings_get: async (a, next) => {
+      const s = await next(), snap = { bar: ["cpu"], visible: [], always_hidden: [], hidden: [] };
+      s.layouts = { folders: [], snapshots: { "Work at the office": snap }, internal: "Work at the office", auto: [] };
+      s.hide = { ...s.hide, enabled: true };
+      return s;
+    } };
+  });
+  await page.goto("/index.html#mock-settings");
+  await page.locator(".nav[data-id=hide]").click();
+  await page.evaluate(() => document.querySelectorAll(".content .fold:not(.open) .fold-b").forEach((b) => b.click()));
+  const name = page.locator(".layout-saved > .grow").first();
+  await expect(name).toBeVisible();
+  // Two lines at most: before, it was one letter on each.
+  expect(await name.evaluate((n) => n.offsetHeight / parseFloat(getComputedStyle(n).lineHeight || "20"))).toBeLessThan(2.5);
+  for (const [section, mark] of [["hide", ".layout-saved"], ["ping", "#dns-custom, .content input[type=text]"], ["alerts", "[aria-label='Rule template']"]]) {
+    await page.locator(`.nav[data-id=${section}]`).click();
+    await page.evaluate(() => document.querySelectorAll(".content .fold:not(.open) .fold-b").forEach((b) => b.click()));
+    await expect(page.locator(mark).first()).toBeAttached();
+    const out = await page.locator(".content .group :is(input, select):visible").evaluateAll((all) => all.flatMap((n) => {
+      const over = n.getBoundingClientRect().right - n.closest(".group").getBoundingClientRect().right;
+      return over > 0 ? [`${n.getAttribute("aria-label")} +${Math.round(over)}`] : [];
+    }));
+    expect(out, section).toEqual([]);
   }
 });

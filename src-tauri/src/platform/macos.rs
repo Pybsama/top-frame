@@ -24,5 +24,6 @@ pub fn base() -> Capabilities {
         fullscreen_trigger: true,
         bluetooth: true,
         app_traffic: true,
+        media_controls: true,
     }
 }

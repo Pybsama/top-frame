@@ -45,5 +45,8 @@ button:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item .pic.sys { background: none; }
 .item .pic svg { width: 19px; height: 19px; }
 .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.foot { display: flex; justify-content: flex-end; gap: 4px; }
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+/* What was typed, to the left of the foot's buttons; it never widens the bar. */
+.typed { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg2); padding-left: 4px; }
+[hidden] { display: none !important; }
 .foot button { padding: 4px 8px; color: var(--fg2); white-space: nowrap; }

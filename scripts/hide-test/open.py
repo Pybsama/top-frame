@@ -185,6 +185,31 @@ check(not same(screen(), closed), "and stays open")
 center("and closes, too", False)
 check(soon(lambda: icons() and CLOCK not in icons()), "the clock hides again after", icons())
 
+# The bar of hidden icons under the chevron: it opens, a click on its first icon opens that menu, and it closes.
+def hidden_bar():
+    return json.loads(sh(work / "click", "bar").stdout or "null")
+
+
+soon(lambda: "test.menu.a" not in icons())
+# A CI Mac has notices on screen by now, and they lie over the bar, where the tap below would hit them.
+cleared = sh(work / "click", "clear")
+print("notices closed:", cleared.stdout.strip() or cleared.stderr.strip(), flush=True)
+time.sleep(1)
+said = topframe("bar")
+check(soon(lambda: hidden_bar() is not None, 10), "the bar of hidden icons opens", said)
+frame = hidden_bar()
+if frame:
+    time.sleep(1)
+    check(hidden_bar() == frame, "and stays", (frame, hidden_bar()))
+    before = logs["A"].read_text().count("open")
+    # Its first icon: 8 of padding, then 66 wide, with the picture near the top (ui/panel.css).
+    sh(work / "click", frame[0] + 8 + 33, frame[1] + 8 + 18, 0, "tap")
+    check(soon(lambda: logs["A"].read_text().count("open") == before + 1, 8), "a click in the bar opens the icon's menu", frame)
+    check(soon(lambda: hidden_bar() is None, 4), "and the bar closes")
+    time.sleep(2)
+    check("test.menu.a" in icons(), "the menu stays open after the bar is gone", icons())
+    close_menu()
+
 # The dashboard starts out of sight while the pointer rests on its icon, and the click only shows it.
 for rest, ready, what in (0, 0, "a click opens the dashboard"), (2000, 5, "a dashboard started before the click opens"):
     times = []

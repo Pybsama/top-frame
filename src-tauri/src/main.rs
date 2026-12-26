@@ -110,6 +110,7 @@ Usage: topframe [COMMAND]
   hide | reveal       hide icons, or reveal the Hidden section
   reveal-all          reveal everything, including Always Hidden
   reveal-always       reveal only what is Always Hidden, or hide it again
+  bar                 show the hidden icons in a bar under the chevron, or close it
   show-icon <icon>    bring one hidden icon back for a few seconds
   open-icon <icon>    open an icon's menu, hidden or not (needs Accessibility)
   notification-center open Notification Center, also while the clock is hidden
@@ -195,6 +196,7 @@ const COMMANDS: &[&str] = &[
     "reveal-all",
     "show-all",
     "reveal-always",
+    "bar",
     "show-icon",
     "open-icon",
     "notification-center",

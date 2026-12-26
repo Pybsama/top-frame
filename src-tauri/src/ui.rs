@@ -104,12 +104,17 @@ pub fn pointer_down(app: &AppHandle) {
 }
 
 fn warm_after(app: &AppHandle, wait: Duration) {
+    after_dwell(app, wait, warm);
+}
+
+/// Runs `start` after `wait`, unless the pointer has come or gone again by then.
+fn after_dwell(app: &AppHandle, wait: Duration, start: impl FnOnce(&AppHandle) + Send + 'static) {
     let turn = POINTER.fetch_add(1, Relaxed) + 1;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(wait).await;
         if POINTER.load(Relaxed) == turn {
-            warm(&app);
+            start(&app);
         }
     });
 }
@@ -330,8 +335,13 @@ fn start(app: &AppHandle, kind: &'static str, anchor: Option<[f64; 4]>, welcome:
 
 // ------------------------------------------------------------------ the bar of hidden icons
 
+/// The bar that was started ahead of the click on the chevron, like the settings window.
+static PANEL_EARLY: Mutex<Early> = Mutex::new(Early::No);
+static PANEL_ASKED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// Takes the bar away. True when there was one.
 fn end_panel(st: &AppState) -> bool {
+    *lock(&PANEL_EARLY) = Early::No;
     let pid = lock(&st.panel_pid).take();
     pid.map(terminate).is_some()
 }
@@ -340,35 +350,91 @@ pub fn close_panel(app: &AppHandle) {
     end_panel(&app.state::<AppState>());
 }
 
+/// The pointer is on the chevron while a click there opens the bar: its process starts now, out of sight.
+pub fn panel_pointer_on(app: &AppHandle, anchor: Rect) {
+    after_dwell(app, WARM_DWELL, move |app| {
+        let _one = lock(&STARTING);
+        let st = app.state::<AppState>();
+        let running = lock(&st.panel_pid).is_some();
+        if may_warm(st.effective_cfg().ui_keep_s, app::powerbank_on(&st), running) {
+            start_panel(app, anchor_arr(anchor), true);
+        }
+    });
+}
+
 /// A click on the chevron with `hide.reveal_as` "panel": shows the bar of hidden icons under it, or takes
 /// it away. A process of its own, like the dashboard, so the tray keeps no web view.
 pub fn toggle_panel(app: &AppHandle, anchor: Rect) {
     let _one = lock(&STARTING);
     let st = app.state::<AppState>();
+    // One started ahead of the click only has to be shown.
+    if lock(&st.panel_pid).is_some() && lock(&PANEL_EARLY).ask(None) {
+        PANEL_ASKED.notify_one();
+        return;
+    }
     // The click that now asks for it may have just closed it, by taking the focus away.
     if end_panel(&st) || recent(st.panel_closed.load(Relaxed), st.now_ms()) {
         return;
     }
     rpc::check_socket();
+    start_panel(app, anchor_arr(anchor), false);
+}
+
+/// Starts the bar's process. `warm`: it draws out of sight and waits for the click. Under `STARTING`.
+fn start_panel(app: &AppHandle, anchor: [f64; 4], warm: bool) {
+    let st = app.state::<AppState>();
     let Ok(exe) = std::env::current_exe() else { return };
-    let [x, y, w, h] = anchor_arr(anchor);
+    let [x, y, w, h] = anchor;
     let mut cmd = Command::new(exe);
     cmd.args(["--ui", "panel", "--anchor"]).arg(format!("{x},{y},{w},{h}"));
+    if warm {
+        cmd.arg("--warm");
+    }
     cmd.env("TOPFRAME_SOCK", rpc::socket_path()).stdin(Stdio::null()).stdout(Stdio::null());
     let Ok(mut child) = cmd.spawn() else { return };
     let pid = child.id();
     *lock(&st.panel_pid) = Some(pid);
+    *lock(&PANEL_EARLY) = if warm { Early::Waiting } else { Early::No };
     let app = app.clone();
     let _ = thread::Builder::new().name("bw-panel-wait".into()).stack_size(128 * 1024).spawn(move || {
         let _ = child.wait();
         let _one = lock(&STARTING);
         let st = app.state::<AppState>();
-        let mut slot = lock(&st.panel_pid);
-        if *slot == Some(pid) {
+        {
+            let mut slot = lock(&st.panel_pid);
+            if *slot != Some(pid) {
+                return;
+            }
             *slot = None;
-            st.panel_closed.store(st.now_ms(), Relaxed);
+        }
+        // Read on its own line: a `match` on the lock would hold it while `start_panel` takes it again.
+        let early = std::mem::replace(&mut *lock(&PANEL_EARLY), Early::No);
+        match early {
+            // Never asked for: its end is not a close, and the next click must not be taken for it.
+            Early::Waiting => {}
+            // It ended with a click still waiting for it: start a new one.
+            Early::Asked(_) => start_panel(&app, anchor, false),
+            Early::No => st.panel_closed.store(st.now_ms(), Relaxed),
         }
     });
+}
+
+/// "panel_wait": true when the click comes. False after `WARM_WAIT`, and the bar's process is ended.
+pub async fn panel_wait(app: &AppHandle) -> bool {
+    let end = tokio::time::Instant::now() + WARM_WAIT;
+    loop {
+        if lock(&PANEL_EARLY).take().is_some() {
+            return true;
+        }
+        if tokio::time::timeout_at(end, PANEL_ASKED.notified()).await.is_err() {
+            let _one = lock(&STARTING);
+            if lock(&PANEL_EARLY).take().is_some() {
+                return true;
+            }
+            end_panel(&app.state::<AppState>());
+            return false;
+        }
+    }
 }
 
 fn pid_slot<'a>(st: &'a AppState, kind: &str) -> &'a Mutex<Option<u32>> {
@@ -755,7 +821,7 @@ pub fn popover_x(anchor_x: f64, anchor_w: f64, win_w: f64, mon_x: f64, mon_w: f6
 
 pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Option<&str>, keep_s: u64, warm: bool) {
     if kind == "panel" {
-        return run_panel(anchor);
+        return run_panel(anchor, warm);
     }
     KEEP_S.store(keep_s.min(120), Relaxed);
     WARM.store(warm, Relaxed);
@@ -943,7 +1009,7 @@ fn panel_ready(w: tauri::WebviewWindow, width: f64, height: f64) {
     popover_ready(w);
 }
 
-fn run_panel(anchor: Option<[f64; 4]>) {
+fn run_panel(anchor: Option<[f64; 4]>, warm: bool) {
     *lock(&PANEL_AT) = anchor;
     let parent = crate::platform::proc::parent_pid();
     spawn_small("bw-watchdog", move || loop {
@@ -959,44 +1025,55 @@ fn run_panel(anchor: Option<[f64; 4]>) {
         .build()
         .expect("tokio runtime");
     tauri::async_runtime::set(rt.handle().clone());
-    let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![rpc, close_window, panel_ready, set_theme])
-        .setup(|app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            let builder = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()));
-            #[cfg(target_os = "macos")]
-            let builder = match lean_webview_config() {
-                Some(cfg) => builder.with_webview_configuration(cfg),
-                None => builder,
-            };
-            let w = builder
-                .title("Hidden icons")
-                .inner_size(PANEL_MAX.0, 120.0)
-                .resizable(false)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .visible(false)
-                .transparent(true)
-                .build()?;
-            apply_material(&w, PANEL_RADIUS);
-            let w2 = w.clone();
-            w.on_window_event(move |e| {
-                if let (WindowEvent::Focused(false), None) = (e, std::env::var_os("TOPFRAME_KEEP_OPEN")) {
-                    let _ = w2.close();
-                }
-            });
-            // A page that never draws (script error) leaves nothing behind.
-            later(&w, "bw-panel", Duration::from_secs(3), |w| {
-                if !w.is_visible().unwrap_or(false) {
-                    let _ = w.close();
-                }
-            });
-            Ok(())
-        })
-        .build(crate::context())
-        .expect("failed to build the bar of hidden icons");
+    let builder = tauri::Builder::default();
+    // Started while the pointer only rests on the chevron: the app in front keeps the keyboard.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!warm);
+    let app =
+        builder
+            .invoke_handler(tauri::generate_handler![rpc, close_window, panel_ready, set_theme])
+            .setup(move |app| {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                let builder = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()))
+                    .initialization_script(if warm { "window.__WARM=true;" } else { "" });
+                #[cfg(target_os = "macos")]
+                let builder = match lean_webview_config() {
+                    Some(cfg) => builder.with_webview_configuration(cfg),
+                    None => builder,
+                };
+                let w = builder
+                    .title("Hidden icons")
+                    .inner_size(PANEL_MAX.0, 120.0)
+                    .resizable(false)
+                    .decorations(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .visible(false)
+                    .transparent(true)
+                    .build()?;
+                apply_material(&w, PANEL_RADIUS);
+                let w2 = w.clone();
+                w.on_window_event(move |e| {
+                    // Only one on screen: a bar that still waits for its click has no focus to lose.
+                    if let (WindowEvent::Focused(false), None, true) =
+                        (e, std::env::var_os("TOPFRAME_KEEP_OPEN"), w2.is_visible().unwrap_or(false))
+                    {
+                        let _ = w2.close();
+                    }
+                });
+                // A page that never draws (script error) leaves nothing behind. It gets a while, because macOS can take
+                // seconds to draw an app's icon the first time; a warm one waits for its click first.
+                let patience = Duration::from_secs(8) + if warm { WARM_WAIT } else { Duration::ZERO };
+                later(&w, "bw-panel", patience, |w| {
+                    if !w.is_visible().unwrap_or(false) {
+                        let _ = w.close();
+                    }
+                });
+                Ok(())
+            })
+            .build(crate::context())
+            .expect("failed to build the bar of hidden icons");
     app.run(|_, _| {});
 }
 
