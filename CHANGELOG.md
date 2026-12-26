@@ -12,6 +12,10 @@ features of its own.**
 - **Plugins for every day:** Public holidays, UV index and pollen, Earthquakes, Week number.
 - **GitHub stars:** stars, forks, issues and the latest release of up to five repositories, with the stars that came in today.
 - **macOS update:** says when a newer macOS is out and when Apple has stopped repairing yours.
+- **A bar of hidden icons under the chevron.** Set Settings › Hide icons › Chevron click to "Shows them in a bar below":
+  the menu bar stays as it is, and a small bar under the chevron shows the hidden icons. A click opens that icon's menu,
+  a right click its right-click menu, and Always Hidden icons sit apart. Arrows and Return work, Escape closes it. It is
+  off unless you pick it, and the menu is opened the same way as from the list (Accessibility).
 
 ### Changed
 

@@ -1162,6 +1162,7 @@ fn click_handler(module: String) -> impl Fn(&TrayIcon<Wry>, TrayIconEvent) + Sen
                 app::open_notifications(app);
             } else if click_extra(&module) {
             } else if module == CHEVRON && option_held() {
+                ui::close_panel(app);
                 app::hide_toggle_always(app);
             } else if module == CHEVRON {
                 // tray-icon reports no double clicks on macOS: the second click of one reveals all.
@@ -1169,10 +1170,11 @@ fn click_handler(module: String) -> impl Fn(&TrayIcon<Wry>, TrayIconEvent) + Sen
                 let now = Instant::now();
                 if double_click(*last, now, double_click_time()) {
                     *last = None;
+                    ui::close_panel(app);
                     app::hide_reveal_all(app);
                 } else {
                     *last = Some(now);
-                    app::hide_toggle(app);
+                    app::chevron_click(app, rect);
                 }
             } else if module == "awake" {
                 app::awake_toggle(app);

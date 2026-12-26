@@ -4970,7 +4970,7 @@
     const out = [], back = group("Bringing icons back",
       row("Chevron in the menu bar", "Click reveals or hides, double-click reveals everything, ⌥-click only what is Always hidden", onoff(H, "chevron")),
       adv(row("Chevron style", null, choose([["chevron", "Chevrons"], ["wide", "Wide chevron"], ["arrow", "Arrow"], ["dots", "Dots"], ["twodots", "Two dots"], ["dot", "Dot"], ["smalldot", "Small dot"], ["eye", "Eye"], ["line", "Line"], ["circle", "Circle"], ["grid", "Grid"], ["panel", "Panel"]], H, "chevron_style"))),
-      row("Chevron click", "The list opens an icon's menu without moving the rest of the bar", choose([["bar", "Brings the icons back"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar")),
+      row("Chevron click", "The bar below and the list open an icon's menu without moving the rest of the menu bar", choose([["bar", "Brings the icons back"], ["panel", "Shows them in a bar below"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar")),
       adv(row("Chevron position", "Among Top Frame's own items", choose([[false, "Left end"], [true, "Right end"]], H, "chevron_right"))),
       im,
       row("Reveal on hover", "Rest the pointer in the right part of the menu bar", mouse("hover")),

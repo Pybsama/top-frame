@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Top Frame UI windows (created on demand).",
-  "windows": ["popover", "settings"],
+  "windows": ["popover", "settings", "panel"],
   "permissions": ["core:default"]
 }
