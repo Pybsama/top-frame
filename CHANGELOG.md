@@ -20,6 +20,11 @@ features of its own.**
 - **Settings › General says what Performance, Silent and Battery do before you press one,** and highlights the one that is on.
 - **Settings › Shortcuts offers “Default” only on a shortcut you changed,** and About says in plain words what the power helper is for.
 
+### Fixed
+
+- Tools › Startup no longer lists an item as off when you switched it on after it was installed switched off.
+- Mute microphone now says it cannot when the microphone has no input volume, instead of reporting it as switched on.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**
