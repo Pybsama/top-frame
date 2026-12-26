@@ -5536,7 +5536,7 @@
       chips.append(checkLabel(label, S.bar.includes(id), (on) => { S.bar = on ? [...S.bar.filter((m) => m !== id), id] : S.bar.filter((m) => m !== id); save(); })));
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Show in the menu bar");
     const bar = el("div", "set col"), barText = el("div", "t", "Show in the menu bar");
-    barText.append(el("small", "", "Three is a good start. The order, the look and more readings are in Menu bar.")); bar.append(barText, chips);
+    barText.append(el("small", "", "Three is a good start. The order, the look and more readings are in " + (portable() ? "Tray." : "Menu bar."))); bar.append(barText, chips);
     const go = (id) => btn("Open", () => openSection(id), "mini");
     const more = (title, sub, id) => { const g = go(id); g.setAttribute("aria-label", "Open " + title); return row(title, sub, g); };
     const wifiMsg = el("div", "msg");
@@ -5546,7 +5546,9 @@
     return [
       group("Set up", bar, loginRow()),
       group("How to use it",
-        row("Click a reading", "Opens the dashboard. Right-click opens the menu.", null),
+        // A Linux tray reports no clicks: its menu is what opens.
+        ctxData.platform?.os === "linux" ? row("Click the tray icon", "Then pick Open Dashboard from its menu.", null)
+          : row(portable() ? "Click the tray icon" : "Click a reading", "Opens the dashboard. Right-click opens the menu.", null),
         macOnly(row("Nothing in the menu bar?", "macOS may ask you to allow Top Frame first.", btn("Open Menu Bar settings", () => call("open_menubar_settings").then(failToast), "mini")))),
       done,
       group("When you want more",

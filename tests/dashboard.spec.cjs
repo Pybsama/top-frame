@@ -2489,6 +2489,14 @@ test("Linux shows what a media player plays", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.__cmds.includes("media"))).toBe(true);
 });
 
+test("the welcome page on Linux speaks of the tray and how to open the dashboard from it", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-welcome");
+  await expect(page.getByText("Then pick Open Dashboard from its menu.")).toBeVisible();
+  await expect(page.getByText("The order, the look and more readings are in Tray.")).toBeVisible();
+  await expect(page.locator(".content").getByText(/menu bar/i).filter({ visible: true })).toHaveCount(0);
+});
+
 test("Linux offers sleep, but not for the display alone", async ({ page }) => {
   await onLinux(page);
   await page.goto("/index.html#mock-tools");
