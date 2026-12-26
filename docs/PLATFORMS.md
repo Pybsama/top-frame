@@ -34,6 +34,7 @@ your machine" until you have run it.
 | Idle time (breaks reset after idle) | yes | yes (`GetLastInputInfo`) | yes where logind reports `IdleHint` (GNOME, KDE and most desktops); otherwise 0, so breaks need a manual reset |
 | Wi-Fi name, signal, channel, nearby networks | yes | yes (WLAN API; the name through WinRT). No access point address, link speed or generation: Windows gives those only to apps allowed under Location. No on/off switch | yes with `iw` or NetworkManager installed. Scanning and the on/off switch need NetworkManager (`nmcli`) |
 | Per-app network | yes | no (Windows gives the counters only to administrators) | yes with `ss` (iproute2): the TCP connections of your own programs. HTTP/3 and other users' traffic count as Other |
+| Now playing: the track, play, pause and skip | Music and Spotify | no | any player that answers over MPRIS (browsers, Spotify, VLC and most others) |
 | Temperatures and fans | yes | no (no hwmon-style reader yet) | yes, from `/sys/class/hwmon`; the card stays empty when the kernel exposes none |
 | Power rails and clocks | yes | no | no |
 | Hide and reveal menu bar icons | yes | not applicable | not applicable |

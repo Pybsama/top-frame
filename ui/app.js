@@ -752,7 +752,7 @@
     if (id === "privacy") return p.os === "windows"; // Linux has no reading for the camera
     return !(MAC_READINGS.includes(id) || (p.bluetooth === false && ["bt", "btbatt"].includes(id)) || (p.sensors === false && ["temp", "fan"].includes(id)));
   };
-  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
+  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
   const card = (title, ico, right) => {
     const c = tpl(`<section class="card"><div class="ch">${badge(ico)}<div class="ct"></div><div class="grow"></div><div class="cv" data-r="cv"></div></div></section>`);
     const ct = $(".ct", c); ct.textContent = title; ct.id = c._ctId = "card-t" + (++gid); ct.setAttribute("role", "heading"); ct.setAttribute("aria-level", "3"); c.setAttribute("role", "group"); c.setAttribute("aria-labelledby", ct.id); const r = refs(c); if (right != null) r.cv.textContent = right; c.cv = r.cv;
@@ -3164,7 +3164,7 @@
       btn("Login Items settings", async () => failToast(await call("open_login_settings"))));
     su.append(suRow, el("div", "sub", "Read-only: nothing is changed here. Login items are read through System Events, so macOS asks once for permission."), suList, suMsg);
 
-    // Now playing (Music or Spotify, whichever plays; neither is ever launched).
+    // Now playing: Music or Spotify on a Mac (neither is ever launched), any media player on Linux.
     const np = card("Now playing", "music"), npInfo = el("div", "grow"), npRow = el("div", "np");
     let npApp = "";
     const media = (action) => async () => { if (!npApp) return; const r = await call("media", { app: npApp, action }); if (!done(r)) toast(errText(r, "control playback"), true); setTimeout(tools.npRefresh, 350); };
@@ -3172,7 +3172,7 @@
     np.append(npRow); np.hidden = true;
     tools.npRefresh = async () => {
       tools.npAt = Date.now();
-      if (portable()) return;
+      if (portable() && !(lastDash || ctxData)?.platform?.media_controls) return;
       const r = await call("now_playing");
       npApp = ok(r) && r ? r.app : ""; np.hidden = !npApp;
       if (npApp) swap(npInfo, [r.track, r.artist, r.state].join("|"), () => [el("b", "", r.track || "Nothing playing"), el("small", "", [r.artist, r.app, r.state === "paused" ? "paused" : ""].filter(Boolean).join(" · "))]);
@@ -3765,7 +3765,7 @@
     const host = $("#p-ov"); if (!host) return;
     const existing = $("#platform-note");
     if (!plat || plat.native) { existing?.remove(); return; }
-    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic };
+    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic, "media controls": !!plat.media_controls };
     const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins"];
     if (tools.sec) set(tools.sec.bar.firstChild, "This computer");
     const tray = plat.tray_hosting === false ? "No tray icon: this desktop has no tray host. On GNOME, install the AppIndicator and KStatusNotifierItem Support extension, then log in again." : "";

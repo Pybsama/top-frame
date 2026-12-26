@@ -2474,6 +2474,21 @@ test("Windows and Linux leave out what needs macOS and use Ctrl", async ({ page 
   for (const c of ["top_net", "net_mon", "now_playing", "dns_info", "sys_toggles", "charge_get", "lid_status"]) expect(await page.evaluate((n) => window.__cmds.includes(n), c), c).toBe(false);
 });
 
+test("Linux shows what a media player plays", async ({ page }) => {
+  await answers(page, () => {
+    const platform = { native: false, os: "linux", system_stats: true, battery: true, wifi: true, media_controls: true, icon_hiding: false, keep_awake: true, charge_limit: false, lid_action: false };
+    window.__own = { media: () => null, now_playing: () => ({ app: "Test Player", state: "paused", track: "A Song", artist: "Someone" }) };
+    for (const c of ["dash", "ctx"]) window.__own[c] = async (args, next) => { const d = await next(); return d && typeof d === "object" ? { ...d, platform } : d; };
+  });
+  await page.goto("/index.html#mock");
+  await expect(page.locator("#platform-note")).not.toContainText("media controls");
+  await page.getByRole("tab", { name: "Tools" }).click();
+  const card = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: "Now playing" }) });
+  await expect(card).toContainText("Someone · Test Player · paused");
+  await card.getByRole("button", { name: "Play or pause" }).click();
+  await expect.poll(() => page.evaluate(() => window.__cmds.includes("media"))).toBe(true);
+});
+
 test("Linux offers sleep, but not for the display alone", async ({ page }) => {
   await onLinux(page);
   await page.goto("/index.html#mock-tools");

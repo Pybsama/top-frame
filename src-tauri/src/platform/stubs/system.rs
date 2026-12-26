@@ -62,10 +62,16 @@ pub struct Playing {
     pub artist: String,
 }
 
+/// Linux: whatever a media player offers the desktop (see platform::mpris).
+#[cfg(target_os = "linux")]
+pub use crate::platform::mpris::{media, now_playing};
+
+#[cfg(not(target_os = "linux"))]
 pub fn now_playing() -> Option<Playing> {
     None
 }
 
+#[cfg(not(target_os = "linux"))]
 pub fn media(_app: &str, _action: &str) -> Result<(), String> {
     Err(UNAVAILABLE.into())
 }

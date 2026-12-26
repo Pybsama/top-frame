@@ -46,6 +46,8 @@ windows = { version = "0.62", features = ["Networking_Connectivity", "Win32_Medi
 [target.'cfg(target_os = "linux")'.dependencies]
 # The name the desktop shows for the tray icon, which is the program's otherwise. Tauri brings this crate.
 glib = "0.22"
+# Media players over the session bus (MPRIS). Tauri brings this crate.
+gio = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

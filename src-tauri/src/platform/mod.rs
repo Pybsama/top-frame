@@ -99,6 +99,8 @@ pub struct Capabilities {
     pub bluetooth: bool,
     /// Traffic per app: the Network tab's list, its history and the daily totals.
     pub app_traffic: bool,
+    /// What a media player plays, with play, pause and skip.
+    pub media_controls: bool,
 }
 
 impl Capabilities {
@@ -120,6 +122,7 @@ impl Capabilities {
             (self.fullscreen_trigger, "the full-screen trigger"),
             (self.bluetooth, "Bluetooth devices"),
             (self.app_traffic, "per-app network traffic"),
+            (self.media_controls, "media controls"),
         ] {
             if !on {
                 out.push(name);
@@ -153,6 +156,8 @@ pub mod displays;
 pub mod hwmon;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod idle;
+#[cfg(target_os = "linux")]
+pub mod mpris;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod power;
 pub mod proc;

@@ -47,6 +47,17 @@ fn fullscreen_trigger() -> bool {
     cfg!(windows)
 }
 
+/// Linux: media players answer over MPRIS on the session bus.
+#[cfg(target_os = "linux")]
+fn media_controls() -> bool {
+    super::mpris::readable()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn media_controls() -> bool {
+    false
+}
+
 /// Linux: traffic per program comes from `ss`.
 #[cfg(target_os = "linux")]
 fn app_traffic() -> bool {
@@ -89,5 +100,6 @@ pub fn base() -> Capabilities {
         // Linux: sysfs and bluetoothctl (see platform::bluetooth). Windows has no reader yet.
         bluetooth: cfg!(target_os = "linux"),
         app_traffic: app_traffic(),
+        media_controls: media_controls(),
     }
 }
