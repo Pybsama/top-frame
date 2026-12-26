@@ -163,6 +163,8 @@ pub mod power;
 pub mod proc;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod route;
+#[cfg(any(windows, test))]
+pub mod smtc;
 #[cfg(any(target_os = "linux", test))]
 pub mod tray;
 #[cfg(any(not(target_os = "macos"), test))]

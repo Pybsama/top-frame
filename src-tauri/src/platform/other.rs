@@ -53,9 +53,10 @@ fn media_controls() -> bool {
     super::mpris::readable()
 }
 
+/// Windows: its own media controls.
 #[cfg(not(target_os = "linux"))]
 fn media_controls() -> bool {
-    false
+    cfg!(windows)
 }
 
 /// Linux: traffic per program comes from `ss`.

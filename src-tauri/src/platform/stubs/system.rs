@@ -65,13 +65,16 @@ pub struct Playing {
 /// Linux: whatever a media player offers the desktop (see platform::mpris).
 #[cfg(target_os = "linux")]
 pub use crate::platform::mpris::{media, now_playing};
+/// Windows: whatever its own media controls show (see platform::smtc).
+#[cfg(windows)]
+pub use crate::platform::smtc::{media, now_playing};
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn now_playing() -> Option<Playing> {
     None
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn media(_app: &str, _action: &str) -> Result<(), String> {
     Err(UNAVAILABLE.into())
 }
