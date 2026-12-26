@@ -40,6 +40,10 @@ pub struct When {
     pub call: bool,
     /// Bundle id of an app that runs.
     pub app: String,
+    /// Bundle id of the app in front, the one with the keyboard.
+    pub front: String,
+    /// The app in front is full screen.
+    pub fullscreen: bool,
     /// Local days, 0 = Sunday .. 6 = Saturday. Empty = every day.
     pub days: Vec<u8>,
     /// Local minutes after midnight, `[from, to)`; may pass midnight. Equal = all day.
@@ -74,6 +78,8 @@ pub struct Needs {
     pub call: bool,
     pub apps: bool,
     pub display: bool,
+    pub front: bool,
+    pub fullscreen: bool,
 }
 
 /// What is true right now. A reading that is missing makes the conditions on it false, never true.
@@ -85,6 +91,8 @@ pub struct Facts<'a> {
     pub external_display: bool,
     pub call: bool,
     pub running: &'a [String],
+    pub front: Option<&'a str>,
+    pub fullscreen: bool,
     /// Seconds since 1970.
     pub now: u64,
 }
@@ -99,8 +107,10 @@ impl When {
         if !["on", "other"].contains(&self.wifi.as_str()) {
             self.wifi.clear();
         }
-        if !valid_bundle_id(&self.app) {
-            self.app.clear();
+        for id in [&mut self.app, &mut self.front] {
+            if !valid_bundle_id(id) {
+                id.clear();
+            }
         }
         self.days.retain(|d| *d <= 6);
         self.days.sort_unstable();
@@ -123,6 +133,8 @@ impl When {
             && self.external_display.is_none()
             && !self.call
             && self.app.is_empty()
+            && self.front.is_empty()
+            && !self.fullscreen
             && self.days.is_empty()
             && self.from_min == self.to_min
     }
@@ -142,6 +154,8 @@ impl When {
             && self.external_display.is_none_or(|want| want == f.external_display)
             && (!self.call || f.call)
             && (self.app.is_empty() || f.running.contains(&self.app))
+            && (self.front.is_empty() || f.front == Some(self.front.as_str()))
+            && (!self.fullscreen || f.fullscreen)
             && in_window(&self.days, self.from_min, self.to_min, f.now)
     }
 }
@@ -204,6 +218,8 @@ pub fn needs(cfg: &Settings, may_hide: bool) -> Needs {
         n.call |= w.call;
         n.apps |= !w.app.is_empty();
         n.display |= w.external_display.is_some();
+        n.front |= !w.front.is_empty();
+        n.fullscreen |= w.fullscreen;
     }
     n
 }
@@ -293,6 +309,20 @@ mod tests {
     fn local(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> u64 {
         use chrono::TimeZone;
         chrono::Local.with_ymd_and_hms(y, mo, d, h, mi, 0).single().unwrap().timestamp() as u64
+    }
+
+    #[test]
+    fn the_app_in_front_and_full_screen_are_conditions_of_their_own() {
+        let front = When { front: "com.figma.Desktop".into(), ..When::default() };
+        let full = When { fullscreen: true, ..When::default() };
+        assert!(!front.is_empty() && !full.is_empty());
+        let facts = Facts { front: Some("com.figma.Desktop"), ..Facts::default() };
+        assert!(front.holds(&facts) && !full.holds(&facts));
+        assert!(!front.holds(&Facts { front: Some("com.apple.Safari"), ..facts }) && !front.holds(&Facts::default()));
+        assert!(full.holds(&Facts { fullscreen: true, ..facts }));
+        let mut bad = When { front: "not an id;".into(), ..When::default() };
+        bad.sanitize();
+        assert!(bad.is_empty());
     }
 
     fn wifi(kind: &str, ssid: &str) -> When {

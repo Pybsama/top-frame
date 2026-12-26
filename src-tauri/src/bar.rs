@@ -1138,6 +1138,21 @@ fn click_handler(module: String) -> impl Fn(&TrayIcon<Wry>, TrayIconEvent) + Sen
         if crate::itemmenu::has(&module) && matches!(ev, TrayIconEvent::Enter { .. }) {
             app::refresh_item_menu(app, &module);
         }
+        if module == CHEVRON {
+            match ev {
+                TrayIconEvent::Enter { rect, .. } => {
+                    app::chevron_hover(true);
+                    if app::chevron_opens_panel(app) {
+                        ui::panel_pointer_on(app, rect);
+                    }
+                }
+                TrayIconEvent::Leave { .. } => {
+                    app::chevron_hover(false);
+                    ui::pointer_off();
+                }
+                _ => {}
+            }
+        }
         if opens_dashboard(&module) {
             match ev {
                 TrayIconEvent::Enter { .. } => ui::pointer_on(app),
@@ -1544,6 +1559,11 @@ pub fn renew_menu(app: &AppHandle, bar: &Bar, module: &str) {
 /// window keeps its default position.
 pub fn anchor(bar: &Bar) -> Option<tauri::Rect> {
     bar.items.iter().filter(|it| placed(it)).find_map(|it| it.tray.rect().ok().flatten())
+}
+
+/// Where the chevron is, if macOS placed it.
+pub fn chevron_rect(bar: &Bar) -> Option<tauri::Rect> {
+    bar.items.iter().filter(|it| it.module == CHEVRON && placed(it)).find_map(|it| it.tray.rect().ok().flatten())
 }
 
 /// Whether macOS left one of our items off the bar: an item it never placed sits at the bottom

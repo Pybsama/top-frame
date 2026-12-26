@@ -265,6 +265,14 @@ mod imp {
             .collect()
     }
 
+    /// Bundle id of the app in front.
+    pub fn frontmost_id() -> Option<String> {
+        crate::platform::proc::autorelease(|| {
+            let front = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+            Some(front.bundleIdentifier()?.to_string())
+        })
+    }
+
     /// Whether the frontmost app owns a normal (layer 0) window that covers a whole display, that
     /// is, full-screen mode. Reads only layers, owners and bounds, never titles.
     pub fn fullscreen_frontmost() -> bool {
@@ -431,10 +439,15 @@ mod imp {
     pub fn fullscreen_frontmost() -> bool {
         crate::platform::av::fullscreen()
     }
+    /// Read on a Mac only.
+    pub fn frontmost_id() -> Option<String> {
+        None
+    }
 }
 
 pub use imp::{
-    fullscreen_frontmost, input_monitoring, install, live, notifications_open, request_input_monitoring, screen_frames, uninstall, windows,
+    frontmost_id, fullscreen_frontmost, input_monitoring, install, live, notifications_open, request_input_monitoring, screen_frames,
+    uninstall, windows,
 };
 
 #[cfg(test)]

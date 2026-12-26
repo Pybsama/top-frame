@@ -66,6 +66,41 @@ test("arrows move along the icons, Return opens and Escape closes", async ({ pag
   await expect.poll(() => asked(page, "hidden_open")).toEqual([{ id: "com.tailscale.ipn.macos", right: false }]);
 });
 
+test("typing narrows the icons, Return opens the first and Escape clears before it closes", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".item")).toHaveCount(6);
+  await page.keyboard.type("op");
+  await expect(page.locator(".item:visible .name")).toHaveText(["Dropbox"]);
+  await expect(page.locator(".typed")).toHaveText("Find: op");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".item:visible")).toHaveCount(6);
+  await page.keyboard.type("zz");
+  await expect(page.locator(".typed")).toHaveText("Nothing has “zz”");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".item:visible")).toHaveCount(6);
+  expect(await asked(page, "close_window")).toHaveLength(0);
+  await page.keyboard.type("wi-");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked(page, "hidden_open")).toEqual([{ id: "sys:6", right: false }]);
+});
+
+test("what you open most comes first the next time", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Dropbox" }).click();
+  await expect.poll(() => asked(page, "close_window")).toHaveLength(1);
+  await page.reload();
+  await expect(page.locator(".item .name")).toHaveText(["Dropbox", "Safari", "Tailscale", "Wi-Fi", "Clock", "Updater"]);
+});
+
+test("a bar started ahead of the click waits for it, then reads the icons again", async ({ page }) => {
+  await page.addInitScript(() => { window.__WARM = true; });
+  await open(page);
+  await expect.poll(() => asked(page, "panel_ready")).toHaveLength(1);
+  const calls = await page.evaluate(() => window.__asked.map(([n]) => n).filter((n) => n !== "set_theme"));
+  expect(calls).toEqual(["hidden_list", "panel_wait", "hidden_list", "panel_ready"]);
+});
+
 test("the foot brings the icons back or opens their settings", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Show on menu bar" }).click();
@@ -81,6 +116,19 @@ test("a name is shown as text, never as markup", async ({ page }) => {
 test("with no hidden icon running the bar says so", async ({ page }) => {
   await open(page, []);
   await expect(page.locator(".empty")).toHaveText("No hidden icon is running");
+});
+
+test("wears the custom colours and the scheduled appearance, as the dashboard does", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 1, 23, 0));
+  await page.addInitScript(() => {
+    localStorage.setItem("bw-customtheme", JSON.stringify({ "--fg": "#ff0000", "--bad name": "x" }));
+    localStorage.setItem("bw-appearance", "schedule");
+  });
+  await open(page);
+  await expect(page.locator(".head")).toBeVisible();
+  const look = await page.evaluate(() => [document.documentElement.style.getPropertyValue("--fg"), document.documentElement.style.colorScheme]);
+  expect(look).toEqual(["#ff0000", "dark"]);
+  expect((await asked(page, "set_theme"))[0]).toEqual({ mode: "dark" });
 });
 
 test("Settings offers the bar below as what the chevron does", async ({ page }) => {

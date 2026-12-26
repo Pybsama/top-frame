@@ -2,8 +2,8 @@
 //! the rules and Meeting mode. Nothing is recorded or listened to: only whether a stream is open is read.
 //!
 //! Linux: ALSA writes the state of each sound card's streams under `/proc/asound`, whichever sound server
-//! runs. Bluetooth headsets have no ALSA card, and there is no cheap reading for the camera or for a
-//! full-screen window. Windows: the list behind its own microphone and camera icons (the registry's
+//! runs. Bluetooth headsets have no ALSA card, and there is no cheap reading for the camera. A full-screen
+//! window is read from the window manager's properties on X11; a Wayland compositor tells no one. Windows: the list behind its own microphone and camera icons (the registry's
 //! `ConsentStore`), the output's level meter, and the state it holds notifications back in.
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
@@ -54,9 +54,36 @@ mod imp {
         stream_runs(Path::new(ROOT), 'p')
     }
 
-    pub fn fullscreen() -> bool {
-        false
+    fn xprop() -> Option<&'static str> {
+        static XPROP: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+        *XPROP.get_or_init(|| {
+            ["/usr/bin/xprop", "/bin/xprop", "/usr/local/bin/xprop", "/run/current-system/sw/bin/xprop"]
+                .into_iter()
+                .find(|p| Path::new(p).is_file())
+        })
     }
+
+    /// X11 only: under Wayland, `DISPLAY` names XWayland, which knows nothing of the other windows.
+    pub fn fullscreen_readable() -> bool {
+        std::env::var_os("DISPLAY").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none() && xprop().is_some()
+    }
+
+    /// Whether the focused window is full screen.
+    pub fn fullscreen() -> bool {
+        let Some(xprop) = xprop().filter(|_| fullscreen_readable()) else { return false };
+        let ask = |args: &[&str]| crate::tools::run_ok(xprop, args, 2);
+        let root = ask(&["-root", "_NET_ACTIVE_WINDOW"]);
+        let Some(id) = root.as_deref().and_then(super::active_window) else { return false };
+        ask(&["-id", id, "_NET_WM_STATE"]).is_some_and(|s| s.contains("_NET_WM_STATE_FULLSCREEN"))
+    }
+}
+
+/// The focused window in `xprop -root _NET_ACTIVE_WINDOW`
+/// (`_NET_ACTIVE_WINDOW(WINDOW): window id # 0x3a00007`); 0 means none.
+#[cfg(any(target_os = "linux", test))]
+fn active_window(out: &str) -> Option<&str> {
+    let id = out.split_once('#')?.1.split([',', ' ', '\n']).find(|part| !part.is_empty())?;
+    (id.starts_with("0x") && id != "0x0").then_some(id)
 }
 
 #[cfg(windows)]
@@ -196,12 +223,22 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub use imp::fullscreen_readable;
 #[cfg(not(target_os = "macos"))]
 pub use imp::{camera, fullscreen, microphone, playing, readable};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_focused_window_is_read_from_the_root_property() {
+        assert_eq!(active_window("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x3a00007\n"), Some("0x3a00007"));
+        assert_eq!(active_window("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1e00003, 0x0\n"), Some("0x1e00003"));
+        assert_eq!(active_window("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0\n"), None);
+        assert_eq!(active_window("_NET_ACTIVE_WINDOW:  not found.\n"), None);
+    }
 
     #[test]
     fn a_running_stream_is_found_by_its_direction() {

@@ -1654,14 +1654,19 @@ pub fn run_hook(raw: &str, action: &str, secs: u32, test: bool) -> Result<String
     }
 }
 
-/// Sleeps the display (`display`) or the Mac (`sleep`); anything else does nothing.
+/// Sleeps the display (`display`, macOS only) or the computer (`sleep`); anything else does nothing.
 pub fn power_now(action: &str) -> Result<&'static str, String> {
-    if cfg!(not(target_os = "macos")) && matches!(action, "display" | "sleep") {
-        return Err(crate::platform::unsupported("sleeping from here"));
+    if cfg!(not(target_os = "macos")) && action == "display" {
+        return Err(crate::platform::unsupported("turning the display off from here"));
     }
     let arg = match action {
         "display" => "displaysleepnow",
+        #[cfg(target_os = "macos")]
         "sleep" => "sleepnow",
+        #[cfg(windows)]
+        "sleep" => return suspend(),
+        #[cfg(not(any(target_os = "macos", windows)))]
+        "sleep" => return suspend_with("systemctl"),
         #[cfg(target_os = "macos")]
         "lock" => {
             crate::extras::lock_screen();
@@ -1674,6 +1679,24 @@ pub fn power_now(action: &str) -> Result<&'static str, String> {
         other => return Err(format!("unknown power action `{other}`")),
     };
     pmset_action("/usr/bin/pmset", arg)
+}
+
+/// Suspends the computer, not to disk. The call returns once it has woken again.
+#[cfg(windows)]
+fn suspend() -> Result<&'static str, String> {
+    // SAFETY: three flags by value, no pointers.
+    let done = unsafe { windows_sys::Win32::System::Power::SetSuspendState(0, 0, 0) };
+    if done != 0 {
+        Ok("sleep")
+    } else {
+        Err(format!("could not put the computer to sleep ({})", std::io::Error::last_os_error()))
+    }
+}
+
+/// Suspends through systemd. Never waits for a password: nobody may be there to type it.
+#[cfg(any(not(any(target_os = "macos", windows)), all(test, unix)))]
+fn suspend_with(program: &str) -> Result<&'static str, String> {
+    run_ok(program, &["--no-ask-password", "suspend"], 10).map(|_| "sleep").ok_or_else(|| "could not put the computer to sleep".into())
 }
 
 /// Runs the program that locks the session. A refusal is an error: nothing may read as locked that is not.
@@ -1931,6 +1954,13 @@ mod tests {
         let v = verdict(&close, 1000.0, 0.0);
         assert!(v.contains("Download reached 95% of your 1000 Mbit/s plan."), "{v}");
         assert!(!v.contains("retest"), "{v}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_suspend_is_an_error() {
+        assert_eq!(suspend_with("/usr/bin/true"), Ok("sleep"));
+        assert!(suspend_with("/usr/bin/false").is_err());
     }
 
     #[cfg(unix)] // /usr/bin/true and /usr/bin/false

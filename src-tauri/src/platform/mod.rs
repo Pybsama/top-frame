@@ -99,6 +99,8 @@ pub struct Capabilities {
     pub bluetooth: bool,
     /// Traffic per app: the Network tab's list, its history and the daily totals.
     pub app_traffic: bool,
+    /// What a media player plays, with play, pause and skip.
+    pub media_controls: bool,
 }
 
 impl Capabilities {
@@ -120,6 +122,7 @@ impl Capabilities {
             (self.fullscreen_trigger, "the full-screen trigger"),
             (self.bluetooth, "Bluetooth devices"),
             (self.app_traffic, "per-app network traffic"),
+            (self.media_controls, "media controls"),
         ] {
             if !on {
                 out.push(name);
@@ -153,11 +156,15 @@ pub mod displays;
 pub mod hwmon;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod idle;
+#[cfg(target_os = "linux")]
+pub mod mpris;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod power;
 pub mod proc;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod route;
+#[cfg(any(windows, test))]
+pub mod smtc;
 #[cfg(any(target_os = "linux", test))]
 pub mod tray;
 #[cfg(any(not(target_os = "macos"), test))]
@@ -192,6 +199,7 @@ const GATED: &[Gate] = &[
     ("hide", |c| c.icon_hiding, "hiding menu bar icons"),
     ("reveal", |c| c.icon_hiding, "hiding menu bar icons"),
     ("reveal-all", |c| c.icon_hiding, "hiding menu bar icons"),
+    ("bar", |c| c.icon_hiding, "hiding menu bar icons"),
     ("move", |c| c.icon_hiding, "moving menu bar icons"),
     ("layout", |c| c.icon_hiding, "the menu bar layout"),
     ("charge", |c| c.charge_limit, "the charge limit"),
@@ -254,7 +262,8 @@ mod tests {
             assert!(c.system_stats && c.battery && c.keep_awake, "the portable core is on Windows and Linux");
             // Sensors depend on the machine on Linux (hwmon), so only the always-missing ones are checked.
             assert!(!c.icon_hiding && !c.charge_limit && !c.bar_layout_control);
-            assert_eq!(c.fullscreen_trigger, current() == Os::Windows);
+            // On Linux it depends on the session: X11 with `xprop`.
+            assert!(current() == Os::Linux || c.fullscreen_trigger == (current() == Os::Windows));
             assert!(c.missing().contains(&"menu bar spacing"), "{:?}", c.missing());
             assert!(c.summary().contains("Not available yet"));
         }
