@@ -118,6 +118,19 @@ test("with no hidden icon running the bar says so", async ({ page }) => {
   await expect(page.locator(".empty")).toHaveText("No hidden icon is running");
 });
 
+test("wears the custom colours and the scheduled appearance, as the dashboard does", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 1, 23, 0));
+  await page.addInitScript(() => {
+    localStorage.setItem("bw-customtheme", JSON.stringify({ "--fg": "#ff0000", "--bad name": "x" }));
+    localStorage.setItem("bw-appearance", "schedule");
+  });
+  await open(page);
+  await expect(page.locator(".head")).toBeVisible();
+  const look = await page.evaluate(() => [document.documentElement.style.getPropertyValue("--fg"), document.documentElement.style.colorScheme]);
+  expect(look).toEqual(["#ff0000", "dark"]);
+  expect((await asked(page, "set_theme"))[0]).toEqual({ mode: "dark" });
+});
+
 test("Settings offers the bar below as what the chevron does", async ({ page }) => {
   await page.goto("/index.html#mock-settings");
   await page.getByRole("button", { name: "Hide icons" }).click();
