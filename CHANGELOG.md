@@ -5,11 +5,42 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
-## Unreleased
+## 5.1.8
+
+**The bar of hidden icons learns to type-to-find, and Windows and Linux gain sleep and media controls.**
+
+### Added
+
+- **Type to find an icon in the bar of hidden icons.** What you open most comes first.
+- **A shortcut or `topframe bar` opens the bar** (Settings › Shortcuts, no keys by default).
+- **Two more conditions: an app in front, and full screen.** Bring a hidden icon back, or switch the layout or the mode,
+  only while one app is the one you are using, or while the app in front is full screen. They are with the other
+  conditions under Settings › Hide icons and Settings › Alerts › Automatic modes.
+- **Windows and Linux: sleep the computer** from the Power card, or when a timed keep-awake session or your AI agents are done.
+- **Windows and Linux: now playing** with play, pause and skip: any player that offers the desktop controls on Linux
+  (browsers, Spotify, VLC), and whatever Windows' own media controls show.
+- **Linux: keep awake while an app is full screen**, on X11 with `xprop`. Wayland tells no other program.
+
+### Changed
+
+- **The bar of hidden icons is easier to find and set up:** "Chevron click" is at the top of Settings › Hide icons, search
+  finds it under "floating bar" or "second bar", and it offers to allow Accessibility. The bar starts loading as the
+  pointer reaches the chevron, unless "Keep the dashboard ready" is off.
+- **The dashboard says what a few things are:** the health score is out of 100, the header reading says which host it
+  pings, an unarmed lid action says what arming it does, the Network by app buttons are labelled "Sort by", the process
+  menu says Terminate and Force quit instead of TERM and KILL, and Jitter, Packet loss, Pause and Quit explain
+  themselves on hover.
+- **Windows and Linux say "tray" where they said "menu bar",** and leave out sentences about things only macOS has.
 
 ### Fixed
 
-- The bar of hidden icons under the chevron now wears your custom theme colours and follows the scheduled light and dark times.
+- The bar of hidden icons wears your custom theme colours and follows the scheduled light and dark times.
+- With "Reveal on hover" on, resting the pointer on the chevron no longer brings the icons back under it when a click
+  there lists them in a menu or shows them in the bar.
+- **With larger text, Settings holds together:** saved layouts keep their names on a line, boxes and menus stay inside
+  their groups, and the Lid action and Scheduled power logs show each line whole.
+- Linux: the graphics temperature shows with the `nouveau` and `radeon` drivers too.
+- The Now playing buttons stay in place when the track's line changes.
 
 ## 5.1.7
 
