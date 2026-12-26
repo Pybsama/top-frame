@@ -18,9 +18,11 @@ func dashboard() -> Bool {
 /// The bar of hidden icons: a floating window of Top Frame's, lower than the dashboard. [x, y, width, height] in points.
 func hiddenBar() -> [Int]? {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    // Tauri's "always on top" sets the window level to the floating level's key (5), not the level it stands for (3).
+    let floating = [Int(CGWindowLevelForKey(.floatingWindow)), Int(CGWindowLevelKey.floatingWindow.rawValue)]
     for window in list {
         guard let owner = window[kCGWindowOwnerName as String] as? String, ["Top Frame", "barwatch"].contains(owner),
-              window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.floatingWindow)),
+              floating.contains(window[kCGWindowLayer as String] as? Int ?? 0),
               let b = window[kCGWindowBounds as String] as? [String: CGFloat],
               let x = b["X"], let y = b["Y"], let width = b["Width"], let height = b["Height"],
               width >= 120, height >= 48, height < 480 else { continue }
