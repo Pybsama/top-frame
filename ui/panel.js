@@ -12,8 +12,22 @@
   const pref = (k) => { try { return localStorage.getItem("bw-" + k) || ""; } catch (_) { return ""; } };
   const theme = pref("theme") || "system";
   if (theme !== "system") document.documentElement.dataset.theme = theme;
+  // A custom theme's colours, then the accent, as the dashboard lays them on (`applyTheme` in app.js).
+  let custom = {};
+  try { custom = JSON.parse(pref("customtheme") || "{}") || {}; } catch (_) { /* a broken custom theme is ignored */ }
+  for (const [k, v] of Object.entries(custom)) {
+    if (/^--[a-z0-9-]{1,40}$/.test(k) && typeof v === "string" && v.length < 200 && !/[;{}<>]/.test(v)) document.documentElement.style.setProperty(k, v);
+  }
   if (/^#[0-9a-f]{6}$/i.test(pref("accent"))) document.documentElement.style.setProperty("--accent", pref("accent"));
-  const looks = pref("appearance");
+  // "schedule": dark from one time of day until the other.
+  const scheduled = () => {
+    const minutes = (t) => { const m = /^(\d{1,2}):(\d\d)$/.exec(t); return m && m[1] < 24 && m[2] < 60 ? m[1] * 60 + +m[2] : null; };
+    const from = minutes(pref("schedule-dark") || "20:00"), to = minutes(pref("schedule-light") || "07:00");
+    if (from == null || to == null || from === to) return "light";
+    const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+    return (from < to ? m >= from && m < to : m >= from || m < to) ? "dark" : "light";
+  };
+  const looks = pref("appearance") === "schedule" ? scheduled() : pref("appearance");
   if (looks === "light" || looks === "dark") {
     document.documentElement.style.colorScheme = looks;
     native("set_theme", { mode: looks });
