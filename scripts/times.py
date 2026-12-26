@@ -38,5 +38,3 @@ def run(name,extra,n,kinds):
 subprocess.run('sw_vers; sysctl -n hw.ncpu machdep.cpu.brand_string',shell=True)
 for r in range(3):
     run(f'base {r}',{},6,['open']); run(f'early {r}',{'EXP_EARLY':'1'},6,['open'])
-run('early+nolean',{'EXP_EARLY':'1','EXP_NOLEAN':'1'},6,['open'])
-run('early keep-accel',{'EXP_EARLY':'1','EXP_SKIP':'AcceleratedDrawingEnabled'},6,['open'])
