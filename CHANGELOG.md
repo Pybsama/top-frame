@@ -5,6 +5,13 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+### Fixed
+
+- Tools › Startup no longer lists an item as off when you switched it on after it was installed switched off.
+- Mute microphone now says it cannot when the microphone has no input volume, instead of reporting it as switched on.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**
