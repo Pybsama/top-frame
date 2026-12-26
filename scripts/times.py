@@ -22,13 +22,9 @@ def run(name,extra,n,kinds):
         print(f'** {what}, {secs} s: '+'; '.join(f'{v[2].split("/")[-1][:40]} cpu {(v[1]-a.get(k,(0,0,0))[1])/secs*1000:.0f} ms/s rss {v[0]} MB' for k,v in b.items() if 'barwatch' in v[2] or 'WebKit' in v[2] or (v[1]-a.get(k,(0,0,0))[1])/secs>.01),flush=True)
         t=subprocess.run(['top','-l','2','-s','10','-stats','pid,command,cpu,idlew,power,mem'],capture_output=True,text=True).stdout.split('Processes:')[-1]
         print('\n'.join('   top '+l for l in t.splitlines() if 'barwatch' in l or 'WebKit' in l or 'COMMAND' in l),flush=True)
-    if name=='base':
-        use('idle');subprocess.run(['footprint',str(p.pid)])
-        ask('cli',{'action':'open','arg':''});time.sleep(6);use('dashboard open');subprocess.run(['pkill','-f','--','--ui']);time.sleep(2)
-        fs=subprocess.run(['sample',str(p.pid),'10','-mayDie'],capture_output=True,text=True).stdout;print(fs[:9000])
     for kind in kinds:
         for i in range(n):
-            ask('cli',{'action':kind,'arg':''});time.sleep(3.5);subprocess.run(['pkill','-f','--','--ui']);time.sleep(1.5)
+            ask('cli',{'action':kind,'arg':''});time.sleep(3);subprocess.run(['pkill','-f','--','--ui']);time.sleep(1.2)
     p.terminate();p.wait();time.sleep(1)
     print(f'\n===== {name}: process start {t0*1000:.0f}')
     rows=[(m[1],float(m[2]),m[3]) for m in re.finditer(r'MARK (\d+) ([\d.]+) (.*)',open(work/'log').read())]
@@ -37,10 +33,16 @@ def run(name,extra,n,kinds):
     for pid,t,w in rows:
         if w=='OPEN':base=t;count+=1;print(f'-- open {count}')
         if w=='SHOWN':shown.append(round(t-base))
-        if (count<=2 or count==n+1) and t-base<8000:print(f'{t-base:8.1f} {pid} {w[:700]}')
-    print('SHOWN after',shown,flush=True)
+        if count==3 and t-base<8000:print(f'{t-base:8.1f} {pid} {w[:700]}')
+    print('SHOWN after',shown,'median of the last five',sorted(shown[1:])[2] if len(shown)>5 else None,flush=True)
 subprocess.run('sw_vers; sysctl -n hw.ncpu machdep.cpu.brand_string',shell=True)
-run('base',{},4,['open','settings'])
-run('early',{'EXP_EARLY':'1'},4,['open'])
-run('nolean',{'EXP_NOLEAN':'1'},4,['open'])
-run('base again',{},4,['open'])
+run('base',{},6,['open'])
+run('early',{'EXP_EARLY': '1'},6,['open'])
+run('early+nolean',{'EXP_EARLY': '1', 'EXP_NOLEAN': '1'},6,['open'])
+run('early keep-accel',{'EXP_EARLY': '1', 'EXP_SKIP': 'AcceleratedDrawingEnabled'},6,['open'])
+run('early keep-60',{'EXP_EARLY': '1', 'EXP_SKIP': 'PreferPageRenderingUpdatesNear60FPSEnabled'},6,['open'])
+run('early no-corner',{'EXP_EARLY': '1', 'EXP_SKIP': 'CSSCornerShapeEnabled'},6,['open'])
+run('keep-accel',{'EXP_SKIP': 'AcceleratedDrawingEnabled'},6,['open'])
+run('nolean',{'EXP_NOLEAN': '1'},6,['open'])
+run('base again',{},6,['open'])
+run('early again',{'EXP_EARLY': '1'},6,['open'])

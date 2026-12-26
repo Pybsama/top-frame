@@ -445,7 +445,12 @@ fn lean_webview_config() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewC
         for i in 0..n {
             let f: *mut AnyObject = msg_send![&*features, objectAtIndex: i];
             let key: Option<Retained<NSString>> = msg_send![f, key];
-            let on = match key.map(|k| k.to_string()).as_deref() {
+            let skip = std::env::var("EXP_SKIP").unwrap_or_default();
+            let name = key.map(|k| k.to_string()).unwrap_or_default();
+            if skip.split(',').any(|x| x == name) {
+                continue;
+            }
+            let on = match Some(name.as_str()) {
                 Some("AcceleratedDrawingEnabled" | "PreferPageRenderingUpdatesNear60FPSEnabled") => false,
                 Some("CSSCornerShapeEnabled") => true,
                 _ => continue,
