@@ -5,6 +5,16 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+**Six new plugins.**
+
+### Added
+
+- **Plugins for every day:** Public holidays, UV index and pollen, Earthquakes, Week number.
+- **GitHub stars:** stars, forks, issues and the latest release of up to five repositories, with the stars that came in today.
+- **macOS update:** says when a newer macOS is out and when Apple has stopped repairing yours.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**

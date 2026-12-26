@@ -1,0 +1,28 @@
+{
+  "id": "uv-pollen",
+  "name": "UV index and pollen",
+  "description": "How strong the sun is now and today, when to protect your skin, and in Europe the pollen in the air. No key needed.",
+  "entry": "uv-pollen.sh",
+  "refreshSeconds": 900,
+  "timeoutSeconds": 15,
+  "environment": [
+    "UV_LOCATION"
+  ],
+  "plainSettings": [
+    "UV_LOCATION"
+  ],
+  "settingInfo": {
+    "UV_LOCATION": {
+      "label": "City",
+      "hint": "For example Vienna, or with the country: Paris, France"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 3,
+  "ramMb": 11,
+  "icon": "sun",
+  "category": "data"
+}

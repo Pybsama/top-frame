@@ -748,6 +748,96 @@ print('{"state":"21.5"}\\n200', end="")
                                 f"No value at that path in http://{self.host}/v.json"])
 
 
+@unittest.skipUnless(os.access("/usr/bin/curl", os.X_OK) and shutil.which("jq"), "needs curl and jq")
+class NewPluginTests(PluginCase):
+    NOW = 1_798_300_000  # 26 December 2026
+    def setUp(self):
+        super().setUp()
+        server = Server(("127.0.0.1", 0), Site)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.host = f"127.0.0.1:{server.server_port}"
+
+    def web(self, plugin, pages, url, **env):
+        Site.pages = {path: json.dumps(page).encode() for path, page in pages.items()}
+        return self.run_plugin(plugin, now=env.pop("now", self.NOW), swap=[(url, f"http://{self.host}")] + env.pop("swap", []), **env)
+
+    def test_week_number_around_new_year(self):
+        for now, first, second in ((self.NOW, "Week 52", "Week 52 of 53"), (1_798_761_600, "Week 53", "Week 53 of 53 in 2026")):
+            rows = self.run_plugin("week-number", now=now)
+            self.assertEqual((rows[0], rows[2]), (first, second))
+        self.assertEqual(self.run_plugin("week-number", now=1_830_211_200)[3], "Day 365 of 365 · the last day")
+
+    def test_macos_update(self):
+        versions = [{"cycle": "27", "latest": "27.3.1", "codename": "Golden Gate", "eol": False},
+                    {"cycle": "14", "latest": "14.8.10", "latestReleaseDate": "2026-12-21", "eol": "2026-09-14"}]
+
+        def mac(version, pages):
+            self.answers("sw_vers", version)
+            return self.web("macos-update", pages, "https://endoflife.date", swap=[("/usr/bin/sw_vers", "sw_vers")])
+
+        rows = mac("14.2", {"/api/macos.json": versions})
+        self.assertEqual(rows[:6], ["macOS 14.8.10 is out", "---", "This Mac: macOS 14.2", "Update: macOS 14.8.10 of 21 Dec 2026 | color=red",
+                                    "Apple has stopped repairing macOS 14 | color=red", "Newest: macOS 27.3.1 Golden Gate"])
+        self.assertEqual(mac("27.3.1", {})[:4], ["macOS 27.3.1 ok", "---", "This Mac: macOS 27.3.1", "Nothing newer for macOS 27"], "from the list kept")
+
+    def test_public_holidays_of_a_region(self):
+        days = [{"date": "2026-12-25", "localName": "Past", "name": "Past", "counties": None, "types": ["Public"]},
+                {"date": "2026-12-28", "localName": "Regional", "name": "Regional day", "counties": ["DE-BY"], "types": ["Public"]},
+                {"date": "2026-12-29", "localName": "School", "name": "School", "counties": None, "types": ["School"]},
+                {"date": "2027-01-01", "localName": "Neujahr", "name": "New Year's Day", "counties": None, "types": ["Public"]}]
+        pages = {"/api/v3/NextPublicHolidays/DE": days}
+        url = "https://date.nager.at"
+        rows = self.web("public-holidays", pages, url, HOLIDAY_COUNTRY="de-by")
+        self.assertEqual(rows, ["Regional in 2d", "---", "Mon 28 Dec 2026: Regional (Regional day) · in 2 days", "Fri 01 Jan 2027: Neujahr (New Year's Day) · in 6 days"])
+        rows = self.web("public-holidays", {}, url, HOLIDAY_COUNTRY="DE")
+        self.assertEqual((rows[0], rows[-1]), ("Neujahr in 6d", "Holidays of single regions are left out. For yours, enter it like DE-BY"))
+        self.assertEqual(self.web("public-holidays", {}, url, HOLIDAY_COUNTRY="IN")[2], "date.nager.at has no holidays for IN")
+
+    def test_github_stars_counts_the_new_ones(self):
+        def look(stars, now):
+            pages = {"/repos/a/b": {"stargazers_count": stars, "forks_count": 1, "open_issues_count": 2},
+                     "/repos/a/b/releases/latest": {"tag_name": "v1", "published_at": "2026-12-20T10:00:00Z", "assets": [{"download_count": 3}, {"download_count": 4}]}}
+            return self.web("github-stars", pages, "https://api.github.com", now=now, GITHUB_REPOS="https://github.com/a/b, gone/repo")
+
+        rows = look(1204, self.NOW)
+        self.assertEqual(rows[:5], ["★ 1,204", "---", "a/b: 1,204 stars | href=https://github.com/a/b",
+                                    "1 fork · 2 open issues and pull requests | href=https://github.com/a/b/issues",
+                                    "Latest: v1 of 20 Dec 2026, 7 downloads | href=https://github.com/a/b/releases/latest"])
+        self.assertEqual(rows[5], "gone/repo: no answer now")
+        self.assertEqual(look(1210, self.NOW + 60)[0], "★ 1,210 +6")
+        self.assertEqual(look(1212, self.NOW + 86_400)[2], "a/b: 1,212 stars, +2 today | href=https://github.com/a/b", "from yesterday's last count")
+        self.assertEqual(look(1212, self.NOW + 4 * 86_400)[0], "★ 1,212")
+        self.assertIn("+3 since 30 Dec", look(1215, self.NOW + 9 * 86_400)[2])
+
+    def test_uv_index_and_pollen(self):
+        midnight = 1_798_243_200  # 26 December 2026, UTC
+        times = [midnight + h * 3600 for h in range(48)]
+        uv = [0] * 48
+        uv[10:15] = [2, 5, 9, 5, 2]
+        place = {"results": [{"name": "Testville", "country": "Land", "latitude": 1.5, "longitude": 2.5, "timezone": "UTC"}]}
+        air = {"hourly": {"time": times, "uv_index": uv, "grass_pollen": [30] * 48, "birch_pollen": [0] * 48}}
+        swap = [("https://geocoding-api.open-meteo.com", f"http://{self.host}")]
+        rows = self.web("uv-pollen", {"/v1/search": place, "/v1/air-quality": air}, "https://air-quality-api.open-meteo.com",
+                        now=midnight + 12 * 3600, swap=swap, UV_LOCATION="Testville")
+        self.assertEqual(rows[:8], ["UV 9 very high", "---", "Testville, Land", "Now: 9, very high | color=red", "Highest today: 9, very high, at 12:00",
+                                    "Protect your skin from 11:00 to 14:00", "Grass pollen: high today | color=red", "Open-Meteo, data from Copernicus | href=https://open-meteo.com/en/docs/air-quality-api"])
+        kept = self.web("uv-pollen", {}, "https://air-quality-api.open-meteo.com", now=midnight + 13 * 3600, swap=swap, UV_LOCATION="Testville")
+        self.assertEqual(kept[0], "UV 5 moderate", "one answer holds the day")
+
+    def test_earthquakes(self):
+        quake = {"features": [{"properties": {"mag": 6.04, "place": "Somewhere | odd", "time": (self.NOW - 7200) * 1000, "tsunami": 1,
+                                              "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us1"}},
+                              {"properties": {"mag": 2.5, "place": None, "time": (self.NOW - 90_000) * 1000, "url": "https://evil.example/x"}}]}
+        rows = self.web("earthquakes", {"/fdsnws/event/1/query": quake}, "https://earthquake.usgs.gov")
+        self.assertEqual(rows[:5], ["M6.0 2h ago", "---", "Magnitude 5 or more, worldwide",
+                                    "6.0 · Somewhere   odd · 2h ago · tsunami information | color=red | href=https://earthquake.usgs.gov/earthquakes/eventpage/us1",
+                                    "2.5 · Unknown place · 1d ago"])
+        self.assertEqual(self.web("earthquakes", {"/fdsnws/event/1/query": {"features": []}}, "https://earthquake.usgs.gov")[0], "No earthquakes")
+        self.assertEqual(self.web("earthquakes", {}, "https://earthquake.usgs.gov", QUAKE_MAGNITUDE="x")[0], "Quakes ?")
+
+
 @unittest.skipUnless(shutil.which("node"), "needs Node.js")
 class AskMyMacTests(PluginCase):
     def test_the_key_and_the_question_stay_out_of_the_process_list(self):

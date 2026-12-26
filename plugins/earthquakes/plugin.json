@@ -1,0 +1,40 @@
+{
+  "id": "earthquakes",
+  "name": "Earthquakes",
+  "description": "The latest earthquakes around your city, or the strong ones worldwide. From the U.S. Geological Survey, no key needed.",
+  "entry": "earthquakes.sh",
+  "refreshSeconds": 300,
+  "timeoutSeconds": 15,
+  "environment": [
+    "QUAKE_PLACE",
+    "QUAKE_MAGNITUDE",
+    "QUAKE_KM"
+  ],
+  "plainSettings": [
+    "QUAKE_PLACE",
+    "QUAKE_MAGNITUDE",
+    "QUAKE_KM"
+  ],
+  "settingInfo": {
+    "QUAKE_PLACE": {
+      "label": "City",
+      "hint": "Optional, for example San Francisco. Empty: the whole world"
+    },
+    "QUAKE_MAGNITUDE": {
+      "label": "Weakest magnitude",
+      "hint": "Empty: 2.5 around your city, 5 worldwide"
+    },
+    "QUAKE_KM": {
+      "label": "Distance in km",
+      "hint": "How far around your city. Empty: 300"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 5,
+  "ramMb": 11,
+  "icon": "activity",
+  "category": "data"
+}

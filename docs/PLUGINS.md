@@ -10,7 +10,7 @@ need macOS.
 
 ## The store
 
-**Settings › Plugins** lists the 38 plugins that ship with Top Frame. Click **Install**, fill in the
+**Settings › Plugins** lists the 44 plugins that ship with Top Frame. Click **Install**, fill in the
 settings if it has any, and switch it on. It starts switched off.
 
 Each one is checked before a release: the manifest is valid, it runs inside the sandbox, its output can
@@ -37,12 +37,14 @@ Frame's own memory.
 | Website check * | Whether your websites answer without an error, and since when one is down |
 | Tailscale * | Connected or not, devices online |
 | **Developer** | |
+| GitHub stars * | Stars, forks, issues and the latest release of your repositories |
 | GitHub Actions *, GitHub notifications * | The runs of the newest commit, unread notifications |
 | Service status * | Whether GitHub, Claude, Cloudflare, npm and others report a problem |
 | Docker containers * | What is running, and what is failing |
 | Homebrew updates * | Outdated formulae |
 | JSON value * | One value from any JSON address |
 | **Security** | |
+| macOS update * | A newer macOS, and whether Apple still repairs yours |
 | Firewall, System protection | Whether macOS's protections are on |
 | Certificate expiry * | Days left on the certificates of your servers |
 | Pi-hole * | Blocked today |
@@ -50,6 +52,10 @@ Frame's own memory.
 | Stocks *, Crypto price * | Prices and today's change |
 | Exchange rates * | What your currency is worth in others |
 | News feed (RSS) *, Hacker News * | New items |
+| Public holidays * | The next days off in your country or region |
+| UV index and pollen * | When to protect your skin, and pollen in Europe |
+| Earthquakes * | The latest ones around your city, or worldwide |
+| Week number | The ISO week, and how much of the year is over |
 | Daylight *, Moon phase | Sunrise, sunset, the moon |
 | Backup age | Time since your last backup |
 | Ask My Mac * | Answers from your own history. [Guide](../ASK-MY-MAC.md) |
