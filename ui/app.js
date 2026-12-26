@@ -938,6 +938,7 @@
     ram: ["memory"], notification: ["alert", "notify"], alert: ["notification"], space: ["free", "storage"], storage: ["disk"],
     cap: ["limit", "metered", "quota"], heat: ["temperature", "hot"], hot: ["temperature"], internet: ["network"], reboot: ["restart"], "24": ["12"],
     claude: ["ai agent"], codex: ["ai agent"], item: ["icon", "module"],
+    floating: ["below"], second: ["below"], drawer: ["below"],
   };
   /** The query as a list of words, each with the beginnings that count as a match. */
   function queryWords(q) {
@@ -957,7 +958,7 @@
     appearance: ["theme", "dark mode", "light mode", "accent color", "text font size", "compact density", "snow christmas lights"],
     dashboard: ["simple numbers", "detailed cards", "temperature unit celsius fahrenheit", "units"],
     menubar: ["menu bar items", "icon spacing", "numbers only", "graph style", "weather", "calendar next meeting", "clock 12 hour", "separator"],
-    hide: ["hide menu bar icons", "hidden icons", "bartender ice dimble hidden bar", "chevron", "icon order", "reveal", "show an icon when a condition rule trigger", "switch menu bar layout profile snapshot by itself automatically"],
+    hide: ["hide menu bar icons", "hidden icons", "bartender ice dimble hidden bar", "hidden icons in a floating second bar below the menu bar", "chevron", "icon order", "reveal", "show an icon when a condition rule trigger", "switch menu bar layout profile snapshot by itself automatically"],
     keys: ["keyboard shortcuts hotkeys"],
     battery: ["charge limit", "stop charging at 80 85 90 95 percent", "smart charging", "battery health cycles", "calibration", "energy use by app"],
     awake: ["prevent sleep", "stop sleeping", "no sleep", "ai agents", "keep awake with the lid closed"],
@@ -5026,10 +5027,18 @@
     const mouse = (k) => { const c = onoff(H, k); c.addEventListener("change", drawMouse); return c; };
     for (const c of [showNew, hideOn]) c.addEventListener("change", () => { redrawLanes(); drawMouse(); });
     drawState({});
+    // Where hidden icons show up is the first thing to choose, so it sits at the top, not among the reveal settings.
+    const chevron = onoff(H, "chevron"), revealAs = choose([["bar", "Brings the icons back"], ["panel", "Shows them in a bar below"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar");
+    const CLICK_SAYS = {
+      bar: "The chevron can instead show hidden icons in a small bar below the menu bar, which stays as it is",
+      panel: "Click the chevron in the menu bar: a small bar under it shows the hidden icons, and a click there opens that icon's menu",
+      list: "Click the chevron in the menu bar: a menu lists the hidden icons",
+    };
+    const chevronClick = row("Chevron click", CLICK_SAYS[H.reveal_as] || CLICK_SAYS.bar, revealAs);
+    revealAs.addEventListener("change", () => set($(".t small", chevronClick), CLICK_SAYS[H.reveal_as] || CLICK_SAYS.bar));
     const out = [], back = group("Bringing icons back",
-      row("Chevron in the menu bar", "Click reveals or hides, double-click reveals everything, ⌥-click only what is Always hidden", onoff(H, "chevron")),
+      row("Chevron in the menu bar", "Click reveals or hides, double-click reveals everything, ⌥-click only what is Always hidden", chevron),
       adv(row("Chevron style", null, choose([["chevron", "Chevrons"], ["wide", "Wide chevron"], ["arrow", "Arrow"], ["dots", "Dots"], ["twodots", "Two dots"], ["dot", "Dot"], ["smalldot", "Small dot"], ["eye", "Eye"], ["line", "Line"], ["circle", "Circle"], ["grid", "Grid"], ["panel", "Panel"]], H, "chevron_style"))),
-      row("Chevron click", "The bar below and the list open an icon's menu without moving the rest of the menu bar", choose([["bar", "Brings the icons back"], ["panel", "Shows them in a bar below"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar")),
       adv(row("Chevron position", "Among Top Frame's own items", choose([[false, "Left end"], [true, "Right end"]], H, "chevron_right"))),
       im,
       row("Reveal on hover", "Rest the pointer in the right part of the menu bar", mouse("hover")),
@@ -5180,7 +5189,7 @@
     })));
     out.unshift(group(null,
       row("Hide menu bar icons", "Turn it on, then pick the icons below. Quitting Top Frame brings every icon back", hideOn),
-      row("Right now", "Reveal leaves out what is Always hidden", now), trouble, denied, goneToo,
+      row("Right now", "Reveal leaves out what is Always hidden", now), ...onlyWith(chevron, () => H.chevron, chevronClick), trouble, denied, goneToo,
       note("Experimental: a hidden app can show for a moment when it starts, and a macOS update can break hiding.")));
     return out;
   }
@@ -5594,7 +5603,7 @@
         macOnly(row("Nothing in the menu bar?", "macOS may ask you to allow Top Frame first.", btn("Open Menu Bar settings", () => call("open_menubar_settings").then(failToast), "mini")))),
       done,
       group("When you want more",
-        ...(ok(ctxData.hide) && ctxData.hide.supported ? [macOnly(more("Hide icons", "Tuck other apps' menu bar icons away. Experimental.", "hide"))] : []),
+        ...(ok(ctxData.hide) && ctxData.hide.supported ? [macOnly(more("Hide icons", "Tuck other apps' menu bar icons away, or show them in a small bar below. Experimental.", "hide"))] : []),
         more("Keep awake", "Keep the Mac from sleeping, for a while or while something runs.", "awake"),
         ...(hasBattery ? [macOnly(more("Battery", "Health, and a charge limit where macOS has one.", "battery"))] : []),
         more("Appearance", "40 themes, accent colour and text size.", "appearance"),

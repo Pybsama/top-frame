@@ -3375,3 +3375,13 @@ test("a small tile shows its whole number beside its line or bar", async ({ page
     expect(cut, `${size || "large"} tiles at ${text}%`).toEqual([]);
   }
 });
+
+test("the bar of hidden icons is at the top of Hide icons and found by what people call it", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.getByRole("button", { name: "Hide icons" }).click();
+  const top = page.locator(".content .group").first(), click = top.getByLabel("Chevron click");
+  await click.selectOption("panel");
+  await expect(top).toContainText("a small bar under it shows the hidden icons");
+  await page.getByPlaceholder("Search settings").fill("floating bar");
+  await expect(page.locator(".content").getByLabel("Chevron click")).toBeVisible();
+});
