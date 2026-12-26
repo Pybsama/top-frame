@@ -66,6 +66,33 @@ test("arrows move along the icons, Return opens and Escape closes", async ({ pag
   await expect.poll(() => asked(page, "hidden_open")).toEqual([{ id: "com.tailscale.ipn.macos", right: false }]);
 });
 
+test("typing narrows the icons, Return opens the first and Escape clears before it closes", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".item")).toHaveCount(6);
+  await page.keyboard.type("op");
+  await expect(page.locator(".item:visible .name")).toHaveText(["Dropbox"]);
+  await expect(page.locator(".typed")).toHaveText("Find: op");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".item:visible")).toHaveCount(6);
+  await page.keyboard.type("zz");
+  await expect(page.locator(".typed")).toHaveText("Nothing has “zz”");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".item:visible")).toHaveCount(6);
+  expect(await asked(page, "close_window")).toHaveLength(0);
+  await page.keyboard.type("wi-");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked(page, "hidden_open")).toEqual([{ id: "sys:6", right: false }]);
+});
+
+test("a bar started ahead of the click waits for it, then reads the icons again", async ({ page }) => {
+  await page.addInitScript(() => { window.__WARM = true; });
+  await open(page);
+  await expect.poll(() => asked(page, "panel_ready")).toHaveLength(1);
+  const calls = await page.evaluate(() => window.__asked.map(([n]) => n).filter((n) => n !== "set_theme"));
+  expect(calls).toEqual(["hidden_list", "panel_wait", "hidden_list", "panel_ready"]);
+});
+
 test("the foot brings the icons back or opens their settings", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Show on menu bar" }).click();

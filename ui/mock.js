@@ -198,7 +198,7 @@
     // The bar of hidden icons (panel.html#mock-panel).
     hidden_list: () => ({ items: [["com.apple.Safari", "Safari"], ["com.tailscale.ipn.macos", "Tailscale"], ["com.dropbox.client", "Dropbox"], ["sys:6", "Wi-Fi"], ["sys:2", "Clock"]]
       .map(([id, name]) => ({ id, name, icon: null, always: false })).concat([{ id: "com.example.updater", name: "Updater", icon: null, always: true }]) }),
-    hidden_open: () => "Opening",
+    hidden_open: () => "Opening", panel_wait: () => true,
     icon_list: () => ({ icons: iconOrder.map((id) => ({ id, name: { "com.apple.Safari": "Safari", "com.tailscale.ipn.macos": "Tailscale", "sys:6": "Wi-Fi", "sys:2": "Clock" }[id], own: false })) }),
     icon_move: ({ id, next_to, after }) => { iconOrder = iconOrder.filter((x) => x !== id); iconOrder.splice(iconOrder.indexOf(next_to) + (after ? 1 : 0), 0, id); return "Moved"; },
     bluetooth_set: ({ on }) => on ? "Bluetooth is on" : "Bluetooth is off",

@@ -69,6 +69,21 @@
   const row = (items) => { const r = el("div", "row"); r.append(...items.map(button)); return r; };
   const action = (label, run) => { const b = el("button", null, label); b.type = "button"; b.addEventListener("click", run); return b; };
 
+  // Typing narrows the icons to the names that hold those letters; Return opens the first one.
+  let typed = "";
+  const shown = () => Array.from(root.querySelectorAll("button")).filter((b) => !b.hidden);
+  const find = (text) => {
+    typed = text;
+    const want = text.toLowerCase();
+    const items = Array.from(root.querySelectorAll(".item"));
+    items.forEach((b) => { b.hidden = !b.title.toLowerCase().includes(want); });
+    const note = root.querySelector(".typed");
+    if (note) note.textContent = !text ? "" : items.some((b) => !b.hidden) ? `Find: ${text}` : `Nothing has “${text}”`;
+    const first = items.find((b) => !b.hidden);
+    if (first) first.focus();
+    else if (document.activeElement) document.activeElement.blur();
+  };
+
   const draw = (answer) => {
     const items = (answer && answer.items) || [];
     const usual = items.filter((i) => !i.always), always = items.filter((i) => i.always);
@@ -78,7 +93,10 @@
     if (usual.length) parts.push(row(usual));
     if (always.length) parts.push(el("div", "sep"), el("p", "head", "Always Hidden"), row(always));
     const foot = el("div", "foot");
+    const note = el("p", "typed");
+    note.setAttribute("aria-live", "polite");
     foot.append(
+      note,
       action("Show on menu bar", () => act("hide_mode", { mode: "revealed" })),
       action("Settings…", () => act("open_settings", { section: "hide" })),
     );
@@ -86,13 +104,20 @@
     root.replaceChildren(...parts);
   };
 
-  // Arrows move along the icons; Escape closes. Return and Space press the focused button.
+  // Arrows move along the icons; Escape clears what was typed, then closes. Return presses the focused button.
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (typed) find(""); else close(); return; }
+    if (e.key === "Backspace" && typed) { e.preventDefault(); find(typed.slice(0, -1)); return; }
+    // Space starts no search: on its own it presses the focused button.
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && (typed || e.key !== " ")) {
+      e.preventDefault();
+      find(typed + e.key);
+      return;
+    }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const all = Array.from(root.querySelectorAll("button"));
+    const all = shown();
     const i = all.indexOf(document.activeElement);
     const next = i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length;
     if (all[next]) all[next].focus();
@@ -100,6 +125,11 @@
 
   (async () => {
     draw(await call("hidden_list"));
+    // Started while the pointer was only on its way to the chevron: wait for the click, then read again.
+    if (window.__WARM) {
+      if ((await call("panel_wait")) !== true) return close();
+      draw(await call("hidden_list"));
+    }
     // The window takes the size of what was drawn, then shows.
     const box = root.getBoundingClientRect();
     native("panel_ready", { width: box.width, height: box.height });

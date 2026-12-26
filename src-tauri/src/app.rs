@@ -6129,13 +6129,30 @@ fn announce_hidden(st: &AppState) {
     }
 }
 
+/// The pointer is on the chevron.
+static ON_CHEVRON: AtomicBool = AtomicBool::new(false);
+
+pub fn chevron_hover(on: bool) {
+    ON_CHEVRON.store(on, Relaxed);
+}
+
+/// With the bar or the list under the chevron, a pointer resting on it is about to click: "Reveal on
+/// hover" must not bring the icons back under it.
+fn hover_held(reveal_as: &str, on_chevron: bool) -> bool {
+    on_chevron && reveal_as != "bar"
+}
+
+/// Whether a single click on the chevron now opens the bar of hidden icons.
+pub fn chevron_opens_panel(app: &AppHandle) -> bool {
+    let st = app.state::<AppState>();
+    let cfg = st.effective_cfg().hide.clone();
+    cfg.reveal_as == "panel" && hide::mode() == hide::Mode::Hidden && !moments::alone() && !hide::hides_nothing(&hide_rules(&st, &cfg))
+}
+
 /// A single click on the chevron. With `hide.reveal_as` "panel" the hidden icons show in a small bar
 /// under it and the menu bar stays as it is; with icons already back it hides them, like any toggle.
 pub fn chevron_click(app: &AppHandle, at: tauri::Rect) {
-    let st = app.state::<AppState>();
-    let cfg = st.effective_cfg().hide.clone();
-    let panel = cfg.reveal_as == "panel" && !hide::hides_nothing(&hide_rules(&st, &cfg));
-    if panel && hide::mode() == hide::Mode::Hidden && !moments::alone() {
+    if chevron_opens_panel(app) {
         ui::toggle_panel(app, at);
     } else {
         ui::close_panel(app);
@@ -6216,13 +6233,16 @@ fn on_mouse(app: &AppHandle, ev: mouse::Event) {
             let a = app.clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(cfg.hover_delay_ms as u64)).await;
-                if a.state::<AppState>().hover_gen.load(Relaxed) == gen && hide::mode() == hide::Mode::Hidden {
+                let held = hover_held(&cfg.reveal_as, ON_CHEVRON.load(Relaxed));
+                if a.state::<AppState>().hover_gen.load(Relaxed) == gen && hide::mode() == hide::Mode::Hidden && !held {
                     hide_to(&a, hide::Mode::Revealed);
                 }
             });
         }
         mouse::Event::Left => {
             st.hover_gen.fetch_add(1, Relaxed);
+            // The chevron may have been made again under the pointer, which then never "left" it.
+            chevron_hover(false);
         }
         mouse::Event::ClickAway(x, y) if cfg.click_away && (hide::mode() != hide::Mode::Hidden || moments::alone()) => {
             if !moments::shown_here() && mouse::plain_click((x, y), &mouse::windows()) {
@@ -8650,6 +8670,8 @@ pub async fn dispatch(app: &AppHandle, cmd: &str, args: Value) -> Result<Value, 
             };
             to_json(json!({ "items": list.into_iter().map(item).collect::<Vec<_>>() }))
         }
+        // The bar was started as the pointer came to the chevron, and waits for the click.
+        "panel_wait" => to_json(ui::panel_wait(app).await),
         // `icon_open` for that bar, which closes at once: a failure is told in a notification.
         "hidden_open" => {
             let right = args.get("right").and_then(Value::as_bool).unwrap_or(false);
@@ -9286,6 +9308,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resting_on_the_chevron_holds_hover_only_when_a_click_keeps_the_bar_as_it_is() {
+        assert!(hover_held("panel", true) && hover_held("list", true));
+        assert!(!hover_held("bar", true), "there the click and the hover want the same");
+        assert!(!hover_held("panel", false), "resting elsewhere reveals as before");
+    }
 
     #[test]
     fn separators_go_where_you_say() {
