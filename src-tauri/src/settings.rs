@@ -1529,7 +1529,7 @@ impl Settings {
         dedupe(&mut h.meeting_visible);
         h.meeting_visible.truncate(200);
         one_of(&mut h.chevron_style, &CHEVRON_STYLES, "chevron");
-        one_of(&mut h.reveal_as, &["bar", "list"], "bar");
+        one_of(&mut h.reveal_as, &["bar", "list", "panel"], "bar");
         for (rule, known) in
             [(&mut h.when_battery, &crate::moments::BATTERY_RULES[..]), (&mut h.when_wifi, &crate::moments::WIFI_RULES[..])]
         {

@@ -5,6 +5,49 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## 5.1.7
+
+**A bar of hidden icons, eight new plugins, traffic per app on Linux and a plainer Settings.**
+
+### Added
+
+- **Plugins for every day:** Public holidays, UV index and pollen, Earthquakes, Week number.
+- **GitHub stars:** stars, forks, issues and the latest release of up to five repositories, with the stars that came in today.
+- **macOS update:** says when a newer macOS is out and when Apple has stopped repairing yours.
+- **A bar of hidden icons under the chevron.** Set Settings › Hide icons › Chevron click to "Shows them in a bar below":
+  the menu bar stays as it is, and a small bar under the chevron shows the hidden icons. A click opens that icon's menu,
+  a right click its right-click menu, and Always Hidden icons sit apart. Arrows and Return work, Escape closes it. It is
+  off unless you pick it, and the menu is opened the same way as from the list (Accessibility).
+- **Domain expiry and Electricity price:** days until your domain names need renewing, and the hourly market price of power in Germany
+  or Austria with the cheapest three hours.
+- **Linux: traffic per app.** The Network tab lists what each program is moving, keeps the optional 7-day history, and
+  Data usage shows today's top apps. It needs `ss` (iproute2), which most distributions ship, and counts the TCP
+  connections of your own programs: HTTP/3 and other users' traffic show as Other.
+
+### Changed
+
+- **Settings › Plugins shows your plugins first,** each with where it shows, how often it runs and whether it uses the network. The
+  store follows, and the other ways to add a plugin are folded at the end.
+- **Settings › General says what Performance, Silent and Battery do before you press one,** and highlights the one that is on.
+- **Settings › Shortcuts offers “Default” only on a shortcut you changed,** and About says in plain words what the power helper is for.
+
+### Fixed
+
+- Tools › Startup no longer lists an item as off when you switched it on after it was installed switched off.
+- Mute microphone now says it cannot when the microphone has no input volume, instead of reporting it as switched on.
+- **A wide dashboard no longer has holes between cards** on the Network and Tools tabs: each card starts right under the one above it, and a
+  card stays in its column while it grows.
+- **Small tiles show the whole number.** In a narrow window or with larger text the line or bar sits beside the name, so a ping or a speed is
+  no longer cut to "2…".
+- **The buttons at the top of Tools no longer cover the first heading** in a wide window.
+- The first hour of the weather forecast has room under the day's numbers.
+
+### Changed
+
+- **Plugins stay useful through a short outage.** News feed, Hacker News, Earthquakes and GitHub stars keep their last answer for up to
+  six hours and say so, instead of showing "offline" right after your Mac wakes.
+- **Disk activity** starts fewer programs on each of its runs.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**

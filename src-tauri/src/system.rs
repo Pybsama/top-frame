@@ -272,6 +272,11 @@ fn osa(script: &str) -> Result<String, String> {
         .ok_or_else(|| "macOS refused (allow Top Frame under System Settings › Privacy & Security › Automation)".into())
 }
 
+/// The input volume as `get volume settings` gives it: "missing value" for a microphone without one.
+fn input_volume(out: &str) -> Result<u32, String> {
+    out.trim().parse().map_err(|_| "this microphone has no input volume to set, so it cannot be muted from here".into())
+}
+
 fn defaults_bool(domain: &str, key: &str) -> bool {
     run_timeout("/usr/bin/defaults", &["read", domain, key], 2).is_some_and(|v| matches!(v.trim(), "1" | "true" | "YES"))
 }
@@ -320,7 +325,7 @@ pub fn action(id: &str) -> Result<String, String> {
             Ok("Screen saver started".into())
         }
         "mic_mute" => {
-            let vol = osa("input volume of (get volume settings)")?.parse::<u32>().unwrap_or(0);
+            let vol = input_volume(&osa("input volume of (get volume settings)")?)?;
             let back = MIC_VOL.get_or_init(|| std::sync::Mutex::new(75));
             let mut keep = back.lock().unwrap_or_else(|e| e.into_inner());
             if vol > 0 {
@@ -385,6 +390,13 @@ pub fn toggles() -> Toggles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Read as 0, "missing value" would count as muted and report the microphone as switched on.
+    #[test]
+    fn a_microphone_without_a_volume_is_not_taken_for_muted() {
+        assert_eq!([input_volume("0"), input_volume("75\n")], [Ok(0), Ok(75)]);
+        assert!(input_volume("missing value").is_err());
+    }
 
     /// The routing table's own word for it. A Mac without a route has neither.
     #[test]

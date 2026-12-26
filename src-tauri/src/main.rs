@@ -59,10 +59,6 @@ mod mcp;
 mod modes;
 mod moments;
 mod mouse;
-#[cfg(target_os = "macos")]
-mod netapps;
-#[cfg(not(target_os = "macos"))]
-#[path = "platform/stubs/netapps.rs"]
 mod netapps;
 mod nethist;
 mod netmon;

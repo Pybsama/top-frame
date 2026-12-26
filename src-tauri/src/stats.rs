@@ -413,14 +413,10 @@ pub struct Sampler {
     /// ~20 SMC round trips, so the dashboard's 1 s tick reuses it between refreshes.
     sensors_cache: Option<Sensors>,
     sensors_detail: bool,
-    #[cfg(target_os = "macos")]
     net_apps: crate::netapps::Tracker,
-    #[cfg(target_os = "macos")]
     net_apps_at: Option<Instant>,
     /// Interface bytes since the last per-app reading.
-    #[cfg(target_os = "macos")]
     net_apps_bytes: u64,
-    #[cfg(target_os = "macos")]
     quota_monitor: crate::netapps::QuotaMonitor,
 }
 
@@ -751,31 +747,20 @@ impl Sampler {
             sensors: SensorReader::default(),
             sensors_cache: None,
             sensors_detail: false,
-            #[cfg(target_os = "macos")]
             net_apps: crate::netapps::Tracker::default(),
-            #[cfg(target_os = "macos")]
             net_apps_at: None,
-            #[cfg(target_os = "macos")]
             net_apps_bytes: 0,
-            #[cfg(target_os = "macos")]
             quota_monitor: crate::netapps::QuotaMonitor::at(usage_path.with_file_name("quota-alerts.json")),
         }
     }
 
     /// Current day's persisted per-app totals; absolute totals prevent repeated ticks from
     /// counting the same sampled bytes more than once and retain activity from startup time.
-    #[cfg(target_os = "macos")]
     pub fn quota_alerts(&mut self, date: &str, limits: &std::collections::HashMap<String, u64>) -> Vec<crate::netapps::QuotaAlert> {
         if self.usage.date != date {
             return Vec::new();
         }
         self.quota_monitor.evaluate_totals(date, &self.usage.apps, limits)
-    }
-
-    /// Per-app network quotas need per-app byte counts, which only macOS reads so far.
-    #[cfg(not(target_os = "macos"))]
-    pub fn quota_alerts(&mut self, _date: &str, _limits: &std::collections::HashMap<String, u64>) -> Vec<crate::netapps::QuotaAlert> {
-        Vec::new()
     }
 
     pub fn tick(&mut self, want: &Want) -> Arc<Snapshot> {
@@ -829,11 +814,7 @@ impl Sampler {
         self.session = (self.session.0 + down, self.session.1 + up);
         let new_day = self.usage.add(&history::local_date(history::unix_now()), down, up);
         self.usage.add_plan(want.plan, down + up, want.metered);
-        #[cfg(target_os = "macos")]
         let mut usage_changed = new_day || down > 0 || up > 0;
-        #[cfg(not(target_os = "macos"))]
-        let usage_changed = new_day || down > 0 || up > 0;
-        #[cfg(target_os = "macos")]
         {
             self.net_apps_bytes += down + up;
             // Every 5 s while traffic flows, else once a minute: connection counters are

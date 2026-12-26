@@ -1,0 +1,33 @@
+{
+  "id": "github-stars",
+  "name": "GitHub stars",
+  "description": "Stars of up to five repositories and how many came in today, with forks, open issues and the latest release.",
+  "entry": "github-stars.sh",
+  "refreshSeconds": 1800,
+  "timeoutSeconds": 10,
+  "environment": [
+    "GITHUB_REPOS",
+    "GITHUB_TOKEN"
+  ],
+  "plainSettings": [
+    "GITHUB_REPOS"
+  ],
+  "settingInfo": {
+    "GITHUB_REPOS": {
+      "label": "Repositories",
+      "hint": "Up to five, for example octocat/hello-world. The first one is in the menu bar"
+    },
+    "GITHUB_TOKEN": {
+      "label": "Access token",
+      "hint": "Optional. Needed for private repositories, or when GitHub says there were too many requests"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 3,
+  "ramMb": 12,
+  "icon": "heart",
+  "category": "developer"
+}

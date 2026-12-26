@@ -129,6 +129,9 @@ pub struct AppState {
     /// What a hidden dashboard should show when it comes back: (anchor, module to focus).
     pub ui_req: Mutex<Option<ui::Reopen>>,
     pub set_pid: Mutex<Option<u32>>,
+    /// The bar of hidden icons under the chevron, and when it last closed by itself.
+    pub panel_pid: Mutex<Option<u32>>,
+    pub panel_closed: AtomicU64,
     sampler: OnceLock<thread::Thread>,
     pub procs: Mutex<Option<stats::Procs>>,
     /// Which apps are draining the battery, per battery session (#289).
@@ -4841,7 +4844,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         return;
     }
     if let Some(icon) = id.strip_prefix(itemmenu::ICON) {
-        return icon_open_now(app, icon);
+        return icon_open_now(app, icon, false);
     }
     if let Some(bundle) = id.strip_prefix("folder-app:").filter(|s| crate::settings::valid_bundle_id(s)) {
         let _ = crate::extras::open_app(bundle);
@@ -5117,7 +5120,7 @@ fn hotkey_action(app: &AppHandle, id: &str) {
         return;
     }
     if let Some(icon) = id.strip_prefix("icon:") {
-        return icon_open_now(app, icon);
+        return icon_open_now(app, icon, false);
     }
     match id {
         "toggle" => hide_toggle(app),
@@ -6038,10 +6041,10 @@ async fn icon_move(id: &str, next_to: &str, after: bool) -> Result<String, Strin
 }
 
 /// `icon_open` for clicks and shortcuts, where nobody reads the answer.
-fn icon_open_now(app: &AppHandle, id: &str) {
+fn icon_open_now(app: &AppHandle, id: &str, right: bool) {
     let (a, id) = (app.clone(), id.to_string());
     tauri::async_runtime::spawn(async move {
-        match icon_open(&a, &id, false).await {
+        match icon_open(&a, &id, right).await {
             Ok(text) if ["Opened", "Closed", "Clicked"].contains(&text.as_str()) => {}
             Ok(text) | Err(text) => alerts::notify("Menu bar icon", &text),
         }
@@ -6050,7 +6053,7 @@ fn icon_open_now(app: &AppHandle, id: &str) {
 
 /// Notification Center, by a click on the clock.
 pub fn open_notifications(app: &AppHandle) {
-    icon_open_now(app, &format!("sys:{CLOCK_ITEM}"));
+    icon_open_now(app, &format!("sys:{CLOCK_ITEM}"), false);
 }
 
 /// Reads the list of an item with a menu of its own again, and shows it when it changed.
@@ -6123,6 +6126,20 @@ fn announce_hidden(st: &AppState) {
             keys => format!("Press {keys} or run `topframe reveal`"),
         };
         alerts::notify("Menu bar icons hidden", &format!("{how} to bring them back."));
+    }
+}
+
+/// A single click on the chevron. With `hide.reveal_as` "panel" the hidden icons show in a small bar
+/// under it and the menu bar stays as it is; with icons already back it hides them, like any toggle.
+pub fn chevron_click(app: &AppHandle, at: tauri::Rect) {
+    let st = app.state::<AppState>();
+    let cfg = st.effective_cfg().hide.clone();
+    let panel = cfg.reveal_as == "panel" && !hide::hides_nothing(&hide_rules(&st, &cfg));
+    if panel && hide::mode() == hide::Mode::Hidden && !moments::alone() {
+        ui::toggle_panel(app, at);
+    } else {
+        ui::close_panel(app);
+        hide_toggle(app);
     }
 }
 
@@ -8623,6 +8640,24 @@ pub async fn dispatch(app: &AppHandle, cmd: &str, args: Value) -> Result<Value, 
             to_json(icon_open(app, str_arg(&args, "id")?, right).await?)
         }
         "icon_list" => icon_list().await,
+        // For the bar under the chevron (ui/panel.js): what is hidden now, with the apps' pictures.
+        "hidden_list" => {
+            let a = app.clone();
+            let list = blocking(move || Ok::<_, String>(hidden_icons(&a))).await??;
+            let item = |h: itemmenu::Hidden| {
+                let icon = h.png.map(|png| format!("data:image/png;base64,{}", hide::base64(&png)));
+                json!({ "id": h.id, "name": h.name, "icon": icon, "always": h.always })
+            };
+            to_json(json!({ "items": list.into_iter().map(item).collect::<Vec<_>>() }))
+        }
+        // `icon_open` for that bar, which closes at once: a failure is told in a notification.
+        "hidden_open" => {
+            let right = args.get("right").and_then(Value::as_bool).unwrap_or(false);
+            let id = str_arg(&args, "id")?;
+            icon_parts(id)?;
+            icon_open_now(app, id, right);
+            to_json("Opening")
+        }
         "icon_move" => {
             let after = bool_arg(&args, "after")?;
             to_json(icon_move(str_arg(&args, "id")?, str_arg(&args, "next_to")?, after).await?)
@@ -9002,6 +9037,8 @@ pub fn run() {
                 pop_ready: AtomicBool::new(false),
                 ui_req: Mutex::new(None),
                 set_pid: Mutex::new(None),
+                panel_pid: Mutex::new(None),
+                panel_closed: AtomicU64::new(0),
                 sampler: OnceLock::new(),
                 procs: Mutex::new(None),
                 energy: Mutex::new(energy::Tracker::default()),

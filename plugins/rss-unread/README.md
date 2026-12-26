@@ -26,3 +26,4 @@ Version 5.0.0 · 21 Dec | href=https://github.com/top-frame/top-frame/releases
 - Feeds do not know what you have read, so it counts new items, not unread ones.
 - Network: only the address you set, every 15 minutes.
 - Feeds that need a sign-in do not work.
+- Through a short outage the last feed stays up for up to six hours, and a row says so.

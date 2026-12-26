@@ -59,6 +59,10 @@
   /** On Windows and Linux, where `[data-mac]` parts are hidden: their commands are not asked either. */
   const portable = () => document.documentElement.classList.contains("portable");
   if (initialState.dash?.platform?.native === false) document.documentElement.classList.add("portable");
+  if (initialState.dash?.platform?.app_traffic) document.documentElement.classList.add("app-traffic");
+  /** Traffic per app: macOS, and Linux where `ss` is installed. */
+  const appTraffic = () => !portable() || document.documentElement.classList.contains("app-traffic");
+  const trafficOnly = (n) => { n.dataset.traffic = "1"; return n; };
   /** The shortcuts that do something here: those for menu bar icons need macOS (`register_hotkeys` in app.rs). */
   const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "find", "notifications"].includes(h.id)) : defs);
   const macOnly = (n) => { n.dataset.mac = "1"; return n; };
@@ -247,6 +251,7 @@
     if (/^#[0-9a-f]{6}$/i.test(acc)) st.setProperty("--accent", acc);
     const textScale = Math.min(2, Math.max(0.9, Number(zoom) / 100 || 1));
     h.classList.toggle("large-text", textScale >= 1.5);
+    h.classList.toggle("text-up", textScale > 1);
     if (textScale !== 1) st.setProperty("--zoom", textScale);
     // A light or dark theme sets the window's appearance, so the stylesheet's dark-mode rules follow it.
     const scheme = th.scheme !== "auto" ? th.scheme : mode === "auto" ? "" : mode;
@@ -746,12 +751,13 @@
     if (id === "privacy") return p.os === "windows"; // Linux has no reading for the camera
     return !(MAC_READINGS.includes(id) || (p.bluetooth === false && ["bt", "btbatt"].includes(id)) || (p.sensors === false && ["temp", "fan"].includes(id)));
   };
-  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Network by app", "App bandwidth history", "Clipboard history", "Plugins"]);
+  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
   const card = (title, ico, right) => {
     const c = tpl(`<section class="card"><div class="ch">${badge(ico)}<div class="ct"></div><div class="grow"></div><div class="cv" data-r="cv"></div></div></section>`);
     const ct = $(".ct", c); ct.textContent = title; ct.id = c._ctId = "card-t" + (++gid); ct.setAttribute("role", "heading"); ct.setAttribute("aria-level", "3"); c.setAttribute("role", "group"); c.setAttribute("aria-labelledby", ct.id); const r = refs(c); if (right != null) r.cv.textContent = right; c.cv = r.cv;
     // Cards that only exist on macOS: hidden on a portable build (see `.portable [data-mac]`).
     if (MAC_CARDS.has(title)) c.dataset.mac = "1";
+    if (title === "Network by app" || title === "App bandwidth history") c.dataset.traffic = "1";
     return c;
   };
   /** A card that starts hidden with one empty div as its body (filled by swap()). */
@@ -911,6 +917,7 @@
       }
     });
     buildOverview(); buildNetwork(); buildTools(); buildMode(); buildAgentAudit();
+    keepPacked($("#p-net"), $("#net-live")); $$("#p-tools > .tsec").forEach((n) => keepPacked(n));
     selectTab(window.__TAB && TABS.includes(window.__TAB) ? window.__TAB : "ov", true);
   }
 
@@ -1169,6 +1176,44 @@
     const end = () => { if (endFade !== end) return; endFade = null; old.classList.remove("out"); old.inert = false; old.removeAttribute("aria-hidden"); a.cancel(); done(); };
     endFade = end; a.onfinish = end;
   }
+  /**
+   * Cards of a wide dashboard, in columns without holes: a plain grid starts every row below the tallest card of the last one.
+   * Here a card takes as many 2 px rows as it is high, in the column that is shortest when the page opens. It keeps that column,
+   * so a result that arrives moves only the cards below it.
+   */
+  let packIds = 0;
+  function pack(box, items) {
+    const all = items(), cards = all.filter((n) => n.getClientRects().length), look = getComputedStyle(box);
+    const cols = look.display === "grid" && cards.length ? look.gridTemplateColumns.split(" ").filter((w) => parseFloat(w) > 0).length : 1;
+    const wide = (n) => !n.classList.contains("card"); // a heading or a banner goes across
+    const on = cols > 1 && cards.filter((n) => !wide(n)).length > cols, key = on ? cols + ":" + cards.map((n) => (n.packId ||= ++packIds)).join() : "";
+    const tall = on ? cards.map((n) => { const m = wide(n) ? getComputedStyle(n) : null; return n.offsetHeight + (m ? parseFloat(m.marginTop) + parseFloat(m.marginBottom) : 0); }) : [];
+    const keep = box.packKey === key, ends = Array(cols).fill(0);
+    box.packKey = key;
+    box.classList.toggle("packed", on);
+    if (!keep) for (const n of all) n.style.gridRow = n.style.gridColumn = "";
+    if (!on) return;
+    cards.forEach((n, i) => {
+      const rows = Math.ceil((tall[i] + 12) / 2); // 12: the gap below
+      if (wide(n)) ends.fill(Math.max(...ends) + rows);
+      else {
+        const col = keep ? n.packCol : ends.indexOf(Math.min(...ends));
+        ends[col] += rows; n.packCol = col; n.style.gridColumn = String(col + 1);
+      }
+      n.style.gridRow = `span ${rows}`;
+    });
+  }
+  /** Keeps `box` packed: cards come and go, and change height when results arrive. `inner` holds more of its cards. */
+  function keepPacked(box, inner) {
+    if (!window.ResizeObserver) return;
+    const items = () => [...box.children].flatMap((n) => (n === inner ? [...n.children] : [n]));
+    const seen = new WeakSet(), sizes = new ResizeObserver(() => pack(box, items));
+    const watch = () => { for (const n of items()) if (!seen.has(n)) { seen.add(n); sizes.observe(n); } };
+    const added = new MutationObserver(watch); added.observe(box, { childList: true });
+    if (inner) added.observe(inner, { childList: true });
+    watch();
+  }
+
   function selectTab(t, instant) {
     if (t === "dvr" || t === "plugins") { call("open_settings", { section: t }); return; } // moved into Settings
     const old = $("#p-" + tab), pane = $("#p-" + t), main = pane.parentElement, y = main.scrollTop;
@@ -2579,7 +2624,7 @@
     tools.usage = { cv: du.cv, plan: el("div", "dplan"), bars: el("div", "ubars"), kv: el("div"), key: "", apps: el("div", "list"), akey: "" };
     const range = select([["1", "Today"], ["7", "7 days"], ["30", "30 days"]], () => pref("usage-range", "1"), (v) => { setPref("usage-range", v); tools.usage.akey = ""; if (lastDash) drawUsage(lastDash.snap); });
     range.setAttribute("aria-label", "Data usage time range");
-    const head = el("div", "pill"); range.style.flex = "none"; range.style.width = "auto"; head.append(macOnly(el("div", "sub grow", "Apps")), range); tools.usage.range = range; macOnly(tools.usage.apps);
+    const head = el("div", "pill"); range.style.flex = "none"; range.style.width = "auto"; head.append(trafficOnly(el("div", "sub grow", "Apps")), range); tools.usage.range = range; trafficOnly(tools.usage.apps);
     du.append(tools.usage.plan, tools.usage.bars, tools.usage.kv, head, tools.usage.apps); p.append(du);
     // Live per-app bandwidth (#290): the tray keeps a rolling nettop window, so a poll is a rate,
     // not a cumulative total. Sortable: tap a header to rank by total, download, upload or name.
@@ -2587,6 +2632,9 @@
     // Block button here.
     const na = card("Network by app", "activity", "");
     const naMsg = el("div", "sub", "Measuring…"), naList = el("div", "list"), naHead = el("div", "pill");
+    // What `ss` cannot see, said where the list is read.
+    const naLimits = el("div", "mut small", "Counts the TCP connections of your own programs. HTTP/3 and other users' traffic are not seen.");
+    naLimits.hidden = true;
     let naSort = "bps", naLast = null;
     const naCols = { bps: "Total", rx_bps: "Download", tx_bps: "Upload", name: "App" };
     const naBtns = Object.entries(naCols).map(([k, label]) =>
@@ -2594,6 +2642,7 @@
     naHead.append(...naBtns);
     function drawByApp() {
       const r = naLast; if (!r) return;
+      naLimits.hidden = lastDash?.platform?.os !== "linux";
       set(na.cv, r.top ? clean(r.top.name) : "");
       set(naMsg, [r.span_s ? `Over the last ${r.span_s.toFixed(0)} s.` : "Warming up — a rate needs a second reading.", r.monitor_only ? "Monitor only: Top Frame measures per-app traffic but cannot block an app's network." : ""].filter(Boolean).join(" "));
       const rows = (r.apps || []).slice().sort((a, b) => (naSort === "name" ? a.name.localeCompare(b.name) : b[naSort] - a[naSort]));
@@ -2603,7 +2652,7 @@
     }
     const naTimer = setInterval(async () => {
       if (!na.isConnected) return clearInterval(naTimer);
-      if (tab !== "net" || window.__hidden || portable()) return;
+      if (tab !== "net" || window.__hidden || !appTraffic()) return;
       const r = await call("net_mon");
       if (ok(r)) { naLast = r; drawByApp(); } else say(naMsg, r);
       drawHist();
@@ -2642,9 +2691,10 @@
       }));
       ahList.replaceChildren(...apps.slice(0, 8).map((a) => liRow(clean(a.name), `↓ ${size(a.received)} · ↑ ${size(a.sent)}`)));
     }
-    ah.append(ahHead, ahMsg, ahKv, ahBars, ahList, el("div", "mut small", "One sample a minute, taken only while the network monitor is reporting. A minute with no traffic is left out, and anything past the top 8 apps that minute is grouped as other. An app nettop could not name is grouped as unknown."));
+    ah.append(ahHead, ahMsg, ahKv, ahBars, ahList, el("div", "mut small", "One sample a minute, taken only while the network monitor is reporting. A minute with no traffic is left out, and anything past the top 8 apps that minute is grouped as other. A program that could not be named is grouped as unknown."));
+    na.append(naLimits);
     p.append(ah);
-    tools.netOpen = () => { if (portable()) return; drawHist(); call("net_mon").then((r) => { if (ok(r)) { naLast = r; drawByApp(); } }); };
+    tools.netOpen = () => { if (!appTraffic()) return; drawHist(); call("net_mon").then((r) => { if (ok(r)) { naLast = r; drawByApp(); } }); };
     naBtns[0].classList.add("primary");
     $("#dns-go").addEventListener("click", () => applyDns("dns_set", { preset: $("#dns-sel").value }));
     $("#dns-go2").addEventListener("click", () => applyDns("dns_set_custom", { servers: $("#dns-custom").value }));
@@ -3589,7 +3639,7 @@
     return c;
   }
 
-  async function loadPlugins() { if (!tools.plugin || tools.plugin.loaded) return; tools.plugin.loaded = true; if (window.TopFramePlugins?.render) await window.TopFramePlugins.render(tools.plugin, call); else tools.plugin.textContent = "Plugin interface unavailable."; }
+  async function loadPlugins() { if (!tools.plugin || tools.plugin.loaded) return; tools.plugin.loaded = true; if (window.TopFramePlugins?.render) await window.TopFramePlugins.render(tools.plugin, call, tools.pluginRest); else tools.plugin.textContent = "Plugin interface unavailable."; }
   function buildPlugins(host) { const p = host || $("#p-plugins"); if (!p) return; p.replaceChildren(); tools.plugin = el("div", "plugin-panel"); tools.plugin.loaded = false; p.append(tools.plugin); }
 
   // ---- plugins on the dashboard (optional, off by default; switched in Settings › Plugins)
@@ -3745,6 +3795,7 @@
     if (!!plat && !plat.native && !hintsDone) {
       hintsDone = true;
       document.documentElement.classList.add("portable");
+      document.documentElement.classList.toggle("app-traffic", plat.app_traffic === true);
       plainTree(document.body);
       $$("#tabs kbd").forEach((k) => (k.textContent = keyHint(k.textContent)));
       $$("[title*='⌘']").forEach((n) => (n.title = keyHint(n.title)));
@@ -3752,8 +3803,8 @@
     const host = $("#p-ov"); if (!host) return;
     const existing = $("#platform-note");
     if (!plat || plat.native) { existing?.remove(); return; }
-    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false };
-    const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins", "per-app network traffic"];
+    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic };
+    const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins"];
     if (tools.sec) set(tools.sec.bar.firstChild, "This computer");
     const tray = plat.tray_hosting === false ? "No tray icon: this desktop has no tray host. On GNOME, install the AppIndicator and KStatusNotifierItem Support extension, then log in again." : "";
     const text = [missing.length ? "Not available yet: " + missing.join(", ") + "." : "", tray].filter(Boolean).join(" ");
@@ -4770,8 +4821,8 @@
         row("Show public IP", "Asks api.ipify.org every 10 minutes (off by default)", onoff(S, "public_ip")),
         row("Name remote addresses", "Asks your DNS server for the names, so it sees which addresses your apps use", onoff(S, "ptr_lookups"))),
       group("Data use",
-        macOnly(row("Data usage per app", "Read every 5 s while traffic flows. Very short connections count as Other", onoff(S, "net_apps"))),
-        macOnly(row("Per-app bandwidth history", "Keeps 7 days, one sample a minute while the Network tab is open", onoff(S, "net_apps_history"))),
+        trafficOnly(row("Data usage per app", "Read every 5 s while traffic flows. Very short connections count as Other", onoff(S, "net_apps"))),
+        trafficOnly(row("Per-app bandwidth history", "Keeps 7 days, one sample a minute while the Network tab is open", onoff(S, "net_apps_history"))),
         row("Metered Wi-Fi", "Network names, comma separated. On these, monitoring slows down, and updates and scheduled speed tests wait", text(() => (S.metered_wifi || []).join(", "), (v) => (S.metered_wifi = v.split(",").map((x) => x.trim()).filter(Boolean)), "iPhone, Hotel Wi-Fi"))),
       group("Data plan",
         row("Data per month", "0 = no plan. Shown under Network › Data usage, with a notice at 80% and at the limit if alerts are on", plan),
@@ -4970,7 +5021,7 @@
     const out = [], back = group("Bringing icons back",
       row("Chevron in the menu bar", "Click reveals or hides, double-click reveals everything, ⌥-click only what is Always hidden", onoff(H, "chevron")),
       adv(row("Chevron style", null, choose([["chevron", "Chevrons"], ["wide", "Wide chevron"], ["arrow", "Arrow"], ["dots", "Dots"], ["twodots", "Two dots"], ["dot", "Dot"], ["smalldot", "Small dot"], ["eye", "Eye"], ["line", "Line"], ["circle", "Circle"], ["grid", "Grid"], ["panel", "Panel"]], H, "chevron_style"))),
-      row("Chevron click", "The list opens an icon's menu without moving the rest of the bar", choose([["bar", "Brings the icons back"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar")),
+      row("Chevron click", "The bar below and the list open an icon's menu without moving the rest of the menu bar", choose([["bar", "Brings the icons back"], ["panel", "Shows them in a bar below"], ["list", "Lists them in a menu"]], H, "reveal_as", "bar")),
       adv(row("Chevron position", "Among Top Frame's own items", choose([[false, "Left end"], [true, "Right end"]], H, "chevron_right"))),
       im,
       row("Reveal on hover", "Rest the pointer in the right part of the menu bar", mouse("hover")),
@@ -5389,7 +5440,7 @@
 
   function backupGroups() {
     const ta = el("textarea"), msg = el("div", "msg"), bar2 = el("div", "pill"), wrap = el("div", "set col");
-    ta.rows = 7; ta.placeholder = "Paste exported settings here to import them";
+    ta.rows = 3; ta.placeholder = "Paste exported settings here to import them";
     bar2.append(
       btn("Export", async () => { await flushSave(); const r = await call("settings_export"); if (ok(r)) ta.value = r; say(msg, r, ok(r) && (await copyText(r)) ? "Copied to the clipboard" : "Select and copy the text"); }),
       btn("Save to Downloads", async () => {
@@ -5436,11 +5487,7 @@
     const listBackups = async () => {
       const rows = await call("settings_backups");
       if (!ok(rows) || !Array.isArray(rows)) { backups.replaceChildren(el("p", "msg err", errText(rows))); return; }
-      if (!rows.length) {
-        const none = btn("Restore backup", () => {}); none.disabled = true;
-        backups.replaceChildren(el("p", "muted", "No automatic backups yet."), none);
-        return;
-      }
+      if (!rows.length) { backups.replaceChildren(el("p", "muted", "No automatic backups yet.")); return; }
       backups.replaceChildren(...rows.map((b) => {
         const row = el("div", "set"), when = `${b.date || b.name} · ${(b.bytes / 1024).toFixed(1)} KB`;
         row.append(el("div", "t", when), btn("Restore", async () => {
@@ -5500,8 +5547,8 @@
     exW.append(ex, exMsg);
     // #B5: which power-helper backend this copy uses, and whether it is installed yet.
     const ph = ctxData.helper, phGroup = macOnly(group("Power helper",
-      row("Backend", ph ? `This copy uses the ${ph.backend === "smappservice" ? "SMAppService" : "LaunchDaemon"} path` : "Unknown", null),
-      note(ph ? (ph.installed ? (ph.current ? "Installed and up to date." : "An older helper is installed; it is replaced the next time a privileged action needs a newer one.") : "Not installed yet. It is installed the first time a feature that needs it runs.") : "The backend could not be read.")));
+      row("What it is for", "A small background tool for the few things macOS wants your password for, such as staying awake with the lid closed", null),
+      note(ph ? (ph.installed ? (ph.current ? "Installed and up to date." : "An older helper is installed; it is replaced the next time a privileged action needs a newer one.") : "Not installed yet. It is installed the first time a feature that needs it runs.") : "Could not tell whether it is installed.")));
     const wnBox = el("div", "md-whatsnew"); wnBox.hidden = true;
     const wnBtn = btn("Show release notes", async () => {
       wnBox.hidden = !wnBox.hidden; wnBtn.setAttribute("aria-expanded", String(!wnBox.hidden));
@@ -5586,11 +5633,12 @@
       group("Startup",
         loginRow(),
         macOnly(adv(row("Show in the Dock", "Top Frame is a menu bar app and hides its Dock icon by default", onoff(S, "dock_icon")))),
-        macOnly(row("Install updates automatically", "Checks every 6 hours, installs while Top Frame is idle, then restarts it. Checks each download's SHA-256 hash.", onoff(S, "update_check"))),
+        macOnly(row("Install updates automatically", "Looks every 6 hours, installs while you are not using Top Frame and restarts it. Each download is checked first", onoff(S, "update_check"))),
         adv(row("Beta updates", "Also offer pre-releases.", onoff(S, "update_beta")))),
-      group("Timer", row("Play a sound when the timer ends", "Also at each Pomodoro switch.", onoff(S, "timer_sound"))),
-      macOnly(group("Screenshots", row("Also copy screenshots to the clipboard", "Screenshots are always saved to Downloads and shown in Finder", onoff(S, "screenshot_clipboard")))),
-      macOnly(group("Speed test", row("Run on a schedule", "Results show in the Tools tab. Skipped on metered Wi-Fi and in power bank mode", (() => {
+      group("Timer, screenshots and speed test",
+        row("Play a sound when the timer ends", "Also at each Pomodoro switch.", onoff(S, "timer_sound")),
+        macOnly(row("Also copy screenshots to the clipboard", "Screenshots are always saved to Downloads and shown in Finder", onoff(S, "screenshot_clipboard"))),
+        macOnly(row("Run a speed test on a schedule", "Results show in the Tools tab. Skipped on metered Wi-Fi and in power bank mode", (() => {
         const c = select([[0, "Off"], [1, "Every hour"], [2, "Every 2 hours"], [4, "Every 4 hours"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Once a day"]], () => S.speed_every_h ?? 0, (v) => (S.speed_every_h = v));
         c._settingPath = settingPath(S, "speed_every_h");
         return c;
@@ -5616,6 +5664,7 @@
       silent: "Low Power Mode on and notifications muted",
       battery: "Low Power Mode on",
     };
+    const cap = (n) => n[0].toUpperCase() + n.slice(1);
     const summary = (o) => {
       const failed = (o && o.failed) || [];
       if (!o || !o.profile) return failed.length ? "Some settings could not be changed" : "Back to how it was";
@@ -5625,11 +5674,12 @@
     const draw = (st) => {
       if (!ok(st)) { say(msg, st); pills.replaceChildren(); return; }
       pills.replaceChildren(...(st.available || []).map((name) => {
-        const b = btn(name[0].toUpperCase() + name.slice(1), async (el2) => {
+        const b = btn(cap(name), async (el2) => {
           el2.disabled = true; const r = await call("profile_set", { name }); el2.disabled = false;
           if (ok(r)) { draw(r.status); toast(summary(r.outcome)); } else say(msg, r);
         });
-        if (name === st.active) b.classList.add("on");
+        if (name === st.active) b.classList.add("primary");
+        b.setAttribute("aria-pressed", String(name === st.active));
         return b;
       }), btn("Restore", async (el2) => {
         el2.disabled = true; const r = await call("profile_restore"); el2.disabled = false;
@@ -5637,14 +5687,14 @@
       }, "mini"));
       msg.className = "msg";
       const held = (st.applied || []).length;
-      msg.textContent = st.active
-        ? HELP[st.active] + (held ? ` \u00b7 ${held} setting${held === 1 ? "" : "s"} held; Restore puts them back.` : "")
-        : "No profile: the Mac is as you left it.";
+      // What a button does is said before it is pressed.
+      if (st.active) msg.textContent = `${cap(st.active)} is on: ${HELP[st.active]}.` + (held ? ` Restore puts ${held === 1 ? "that setting" : `those ${held} settings`} back.` : "");
+      else msg.replaceChildren(...(st.available || []).filter((n) => HELP[n]).map((n) => el("div", "", `${cap(n)}: ${HELP[n]}.`)));
     };
     call("profiles").then(draw);
     return group("Focus & energy profiles", pills, msg,
       row("Follow the power adapter", "Performance on the adapter, Battery on battery. Never asks for a password", onoff(P, "auto")),
-      note("Silent and Performance can pause Spotlight indexing and Time Machine backups, which asks for your password once. Battery only uses Low Power Mode, so automatic switching never interrupts you."));
+      note("Pausing Spotlight and Time Machine, or putting them back, asks for your password. Automatic switching never does that."));
   }
 
   const ACCENTS = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#64d2ff"];
@@ -5789,12 +5839,14 @@
     const redrawKeys = () => { const clashes = hotkeyClashes(ctxData.hotkeys.map((h) => ({ id: h.id, keys: hotkeyNow(h) }))); recs.forEach((r) => r(clashes)); };
     const rows = ctxData.hotkeys.map((h) => {
       const b = el("button", "keyrec"), cur = () => hotkeyNow(h);
+      const reset = btn("Default", () => { delete S.hotkeys[h.id]; conflict.replaceChildren(); save(); redrawKeys(); }, "mini");
       const conflict = el("div", "msg err"), dupes = el("div", "msg err");
       // The button shows only the keys, so its name carries the action too.
       const draw = (clashes) => {
         b.textContent = accelText(cur()); b.setAttribute("aria-label", `${h.what} shortcut: ${b.textContent}`); b.classList.remove("rec");
         const also = ctxData.hotkeys.filter((o) => clashes ? clashes[h.id]?.includes(o.id) : false).map((o) => o.what);
         dupes.textContent = also.length ? `Also used by ${also.join(", ")}. Only one of them works.` : "";
+        reset.style.visibility = cur() === h.default ? "hidden" : ""; // only where there is something to undo
       };
       recs.push(draw);
       const stop = () => { document.removeEventListener("keydown", onKey, true); stopRecording = null; redrawKeys(); };
@@ -5823,7 +5875,7 @@
       b.addEventListener("blur", () => { if (b.classList.contains("rec")) stop(); });
       draw(null);
       const ctl = el("div", "field-col");
-      ctl.append(wrapEl("pill", b, btn("Default", () => { delete S.hotkeys[h.id]; conflict.replaceChildren(); save(); redrawKeys(); }, "mini")), conflict, dupes);
+      ctl.append(wrapEl("pill", b, reset), conflict, dupes);
       return row(h.what, null, ctl);
     });
     redrawKeys();
@@ -5831,7 +5883,7 @@
     SHORTCUTS.forEach(([k, t, scope]) => keys.append(el("kbd", "", keyHint(k)), el("span", "", scope ? `${t} (${scope})` : t)));
     w.append(keys);
     return [
-      group("Anywhere on the Mac", note("Click a shortcut, then press the new keys. Delete switches it off, Esc cancels. One another app already uses is skipped."), ...rows),
+      group("Anywhere on the Mac", note("Click a shortcut, then press the new keys. Delete switches it off, Esc cancels. If another app already uses a combination, Top Frame skips it."), ...rows),
       group("In the dashboard", w),
     ];
   }
@@ -6311,7 +6363,7 @@
       installed.add(entry.id);
       // The manager below keeps its own copy of the list: rebuild it so a new install shows at once.
       if (window.TopFramePlugins && tools.plugin) { tools.plugin.loaded = false; loadPlugins(); }
-      msg.className = "msg"; msg.textContent = `${r.name || nameOf(entry)} ${r.enabled ? "installed again. It is still on." : "installed, switched off. Turn it on below."}`;
+      msg.className = "msg"; msg.textContent = `${r.name || nameOf(entry)} ${r.enabled ? "installed again. It is still on." : "installed, switched off. Enable it under Your plugins, above."}`;
       drawList();
       if (openEntry && openEntry.id === entry.id) drawDetail(entry);
     };
@@ -6416,7 +6468,7 @@
           if (openEntry && openEntry.id === entry.id) drawDetail(entry);
         }, "danger"));
       }
-      side.append(el("small", "sub", installed.has(entry.id) ? "Installed · switch it on below, or remove it here." : "Copies it to this Mac. Nothing runs until you switch it on below."));
+      side.append(el("small", "sub", installed.has(entry.id) ? "Installed · enable it under Your plugins, or remove it here." : "Copies it to this Mac. Nothing runs until you enable it."));
       head.append(tile, copy, side);
       detailView.append(back, head);
       if (typeof entry.preview === "string" && entry.preview) {
@@ -6474,15 +6526,16 @@
       drawList();
     };
     load();
-    const head = el("div", "set col"); head.append(el("div", "t", "Search the store"), search);
+    const head = el("div", "set col"); head.append(search);
     return group("Plugin store", head, rows, msg,
-      note("Every plugin in this store is verified by Top Frame: checked against the plugin rules, run under the app's sandbox, tested to work with the app and alongside the other store plugins, and removed in one click together with its script, saved values and history. They add 0 MB to Top Frame — a plugin is a short script that runs and exits; the RAM on a card is the peak of one measured run, and the stars say how well it works out of the box (5 = a local read with nothing to set up). Plugins you install from outside the store (a folder, pasted JSON, a gallery id) are not verified by Top Frame and are your own responsibility."));
+      note("Every plugin here is verified by Top Frame and runs in a sandbox. Click one to see what it does and what it asks for. The stars say how little it needs setting up."));
   }
 
   function pluginGroups() {
-    const host = el("div", "dvr-host");
-    buildPlugins(host); loadPlugins();
-    return [pluginStoreGroup(), host];
+    // What you have, then the store, then the rest.
+    const host = el("div", "dvr-host"), rest = el("div", "dvr-host");
+    tools.pluginRest = rest; buildPlugins(host); loadPlugins();
+    return [host, pluginStoreGroup(), rest];
   }
 
   async function buildSettings() {
@@ -6513,6 +6566,7 @@
     }, 20000);
     // Windows and Linux: sections and rows that need macOS are left out.
     document.documentElement.classList.toggle("portable", ctxData.platform?.native === false);
+    document.documentElement.classList.toggle("app-traffic", ctxData.platform?.app_traffic === true);
     ctxData.hotkeys = usableKeys(ctxData.hotkeys);
     const sections = SECTIONS.filter(([id]) => !portable() || !["hide", "lid", "schedule", "plugins", "powerbank"].includes(id));
 
@@ -6574,7 +6628,7 @@
           const head = $("h2", g), whole = !!head && hit(head.textContent);
           let any = whole;
           $$(".set", g).forEach((rw) => {
-            const m = !(portable() && rw.closest("[data-mac]")) && (whole || hit((head ? head.textContent + " " : "") + spacedText(rw)));
+            const m = !(portable() && rw.closest("[data-mac]")) && !(!appTraffic() && rw.closest("[data-traffic]")) && (whole || hit((head ? head.textContent + " " : "") + spacedText(rw)));
             rw.hidden = !m; any = any || m;
             if (m && hit($(".t > span", rw)?.textContent || "")) named = true;
           });

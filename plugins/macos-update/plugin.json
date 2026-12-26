@@ -1,0 +1,16 @@
+{
+  "id": "macos-update",
+  "name": "macOS update",
+  "description": "Whether a newer macOS is out than the one on this Mac, and whether Apple still repairs yours. Asks endoflife.date.",
+  "entry": "macos-update.sh",
+  "refreshSeconds": 21600,
+  "timeoutSeconds": 12,
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 5,
+  "ramMb": 11,
+  "icon": "laptop",
+  "category": "system"
+}

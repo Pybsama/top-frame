@@ -97,6 +97,8 @@ pub struct Capabilities {
     pub fullscreen_trigger: bool,
     /// Connected Bluetooth devices: their battery levels and the keep-awake trigger.
     pub bluetooth: bool,
+    /// Traffic per app: the Network tab's list, its history and the daily totals.
+    pub app_traffic: bool,
 }
 
 impl Capabilities {
@@ -117,6 +119,7 @@ impl Capabilities {
             (self.call_audio_triggers, "call and audio triggers"),
             (self.fullscreen_trigger, "the full-screen trigger"),
             (self.bluetooth, "Bluetooth devices"),
+            (self.app_traffic, "per-app network traffic"),
         ] {
             if !on {
                 out.push(name);

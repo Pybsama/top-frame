@@ -1,0 +1,49 @@
+/* The bar of hidden icons under the chevron (panel.js). A window of its own, so it loads only this and
+   the theme colours, not the dashboard's style sheet. */
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f7; --fg: #1c1c1e; --fg2: rgba(60, 60, 67, .78); --accent: #0a84ff;
+  --edge: color-mix(in srgb, var(--fg) 10%, transparent);
+  --well: color-mix(in srgb, var(--fg) 7%, transparent);
+  --sq: 1;
+}
+/* macOS 12.0–12.2 has no color-mix(). */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root { --edge: rgba(128, 128, 128, .28); --well: rgba(128, 128, 128, .18); }
+}
+@supports (corner-shape: squircle) {
+  :root { --sq: 1.8; }
+  * { corner-shape: squircle; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), :root[data-theme="system"] { --bg: #232326; --fg: #f2f2f7; --fg2: rgba(235, 235, 245, .7); }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--fg); }
+body {
+  font: 11px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; cursor: default; overflow: auto;
+}
+/* As wide as what is in it: the window is then sized to that. */
+#panel { display: inline-flex; flex-direction: column; gap: 6px; padding: 8px; max-width: 560px; vertical-align: top; }
+.row { display: flex; flex-wrap: wrap; gap: 2px; align-items: flex-start; }
+.sep { height: 1px; background: var(--edge); }
+.head { color: var(--fg2); padding: 0 4px; }
+.empty { color: var(--fg2); padding: 8px 10px 4px; font-size: 12px; }
+button {
+  font: inherit; color: inherit; background: none; border: 0; cursor: default;
+  border-radius: calc(8px * var(--sq));
+}
+button:hover { background: var(--well); }
+button:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+@supports selector(:focus-visible) {
+  button:focus:not(:focus-visible) { outline: none; }
+}
+.item { width: 66px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 5px; }
+.item img, .item .pic { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
+.item .pic { border-radius: calc(5px * var(--sq)); background: var(--well); font-size: 12px; font-weight: 600; }
+.item .pic.sys { background: none; }
+.item .pic svg { width: 19px; height: 19px; }
+.name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { display: flex; justify-content: flex-end; gap: 4px; }
+.foot button { padding: 4px 8px; color: var(--fg2); white-space: nowrap; }
