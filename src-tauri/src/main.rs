@@ -59,10 +59,6 @@ mod mcp;
 mod modes;
 mod moments;
 mod mouse;
-#[cfg(target_os = "macos")]
-mod netapps;
-#[cfg(not(target_os = "macos"))]
-#[path = "platform/stubs/netapps.rs"]
 mod netapps;
 mod nethist;
 mod netmon;
@@ -290,13 +286,7 @@ fn cli(cmd: &str, arg: Option<&str>) -> i32 {
     0
 }
 
-pub fn mark(what: &str) {
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros();
-    eprintln!("MARK {} {}.{:03} {what}", std::process::id(), t / 1000, t % 1000);
-}
-
 fn main() {
-    mark("main");
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("--ui") => {

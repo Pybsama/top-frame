@@ -1,4 +1,5 @@
-//! Network traffic per app, from `nettop`'s per-connection byte counters.
+//! Network traffic per app, from per-connection byte counters: `nettop` on macOS, `ss` on Linux (`linux`).
+//! Windows has no reading without administrator rights.
 //!
 //! The system's own per-socket statistics (NetworkStatistics) need an Apple-private
 //! entitlement, and the kernel's socket list hides other processes' counters from non-root
@@ -10,6 +11,11 @@
 //! open and close between two snapshots is not seen; the dashboard shows it as "Other".
 
 use std::collections::{HashMap, HashSet};
+
+#[cfg(any(target_os = "linux", test))]
+pub mod linux;
+#[cfg(target_os = "linux")]
+use linux::{app_name, snapshot};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QuotaAlert {
@@ -90,17 +96,20 @@ pub struct Conn {
 /// Counters per key from one reading: (bytes in, bytes out, sockets merged into the key).
 type Counters = HashMap<String, (u64, u64, u32)>;
 
+#[cfg(any(target_os = "macos", test))]
 /// A connection line (`tcp4`, `udp6`, `quic4`...) rather than a process line. Told by its shape, not by
 /// protocol: an unknown one read as a process would drop its bytes and every later line of that process.
 fn is_conn(line: &str) -> bool {
     line.contains("<->")
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// Remote end on this Mac: local traffic never touches the network.
 fn loopback(conn: &str) -> bool {
     conn.split("<->").nth(1).is_some_and(|r| r.starts_with("127.") || r.starts_with("::1."))
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// Parses `nettop -x -n -L 1 -J bytes_in,bytes_out`: a process line (`name.pid,in,out,`)
 /// followed by one line per connection (`tcp4 a:1<->b:2,in,out,`, or `quic4` for HTTP/3). Connections without a
 /// remote end (`*:*`) share one key per process, since several look alike.
@@ -165,6 +174,7 @@ fn counters(conns: &[Conn]) -> Counters {
     conns.iter().map(|c| (c.key.clone(), (c.rx, c.tx, c.socks))).collect()
 }
 
+#[cfg(target_os = "macos")]
 pub fn snapshot() -> Option<Vec<Conn>> {
     // A killed or failed run prints nothing (or half a table): no header, no snapshot, so the
     // previous counters stay and the next run is not booked as one huge burst.
@@ -173,11 +183,13 @@ pub fn snapshot() -> Option<Vec<Conn>> {
         .map(|t| parse(&t))
 }
 
+#[cfg(target_os = "macos")]
 extern "C" {
     fn proc_pidpath(pid: i32, buf: *mut libc::c_void, size: u32) -> i32;
 }
 
 /// The executable `pid` runs, with links resolved.
+#[cfg(target_os = "macos")]
 pub fn path_of(pid: i32) -> Option<String> {
     let mut buf = vec![0u8; 4096];
     // SAFETY: buffer of the size passed.
@@ -185,6 +197,7 @@ pub fn path_of(pid: i32) -> Option<String> {
     (n > 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
 }
 
+#[cfg(target_os = "macos")]
 /// The process macOS holds responsible for `pid` (the app behind an XPC helper), if any.
 fn responsible(pid: i32) -> Option<i32> {
     type F = unsafe extern "C" fn(i32) -> i32;
@@ -200,12 +213,14 @@ fn responsible(pid: i32) -> Option<i32> {
     (r > 0 && r != pid).then_some(r)
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// Outermost `.app` bundle in a path: `/Applications/Google Chrome.app/.../Helper.app/...` is
 /// "Google Chrome".
 pub fn app_in_path(path: &str) -> Option<String> {
     path.split('/').find(|c| c.len() > 4 && c.ends_with(".app")).map(|c| c.trim_end_matches(".app").to_string())
 }
 
+#[cfg(target_os = "macos")]
 /// The app a process belongs to: its bundle, the app behind an XPC or system helper (Safari
 /// behind WebKit's networking process), or else its own name (`curl`, `softwareupdated`).
 pub fn app_name(pid: u32, fallback: &str) -> String {
@@ -221,6 +236,51 @@ pub fn app_name(pid: u32, fallback: &str) -> String {
         }
     }
     fallback.to_string()
+}
+
+/// Windows: no byte counters per app without administrator rights.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn snapshot() -> Option<Vec<Conn>> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn app_name(_: u32, fallback: &str) -> String {
+    fallback.to_string()
+}
+
+/// Bytes each process moved since Top Frame first saw its connections, for the live view. `ss` has no
+/// totals per process, and a connection that closed takes its counters with it.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Default)]
+pub struct Totals {
+    prev: Counters,
+    by_pid: HashMap<u32, (String, u64, u64)>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl Totals {
+    pub fn add(&mut self, cur: &[Conn]) -> Vec<(u32, String, u64, u64)> {
+        for (pid, name, rx, tx) in deltas(&self.prev, cur) {
+            let total = self.by_pid.entry(pid).or_insert((name, 0, 0));
+            (total.1, total.2) = (total.1 + rx, total.2 + tx);
+        }
+        self.prev = counters(cur);
+        // A process without a connection is gone or idle; its pid may come back as another program.
+        let open: HashSet<u32> = cur.iter().map(|c| c.pid).collect();
+        self.by_pid.retain(|pid, _| open.contains(pid));
+        self.by_pid.iter().map(|(pid, (name, rx, tx))| (*pid, name.clone(), *rx, *tx)).collect()
+    }
+}
+
+/// One reading of `Totals` for the live view: (pid, app, bytes in, bytes out).
+#[cfg(target_os = "linux")]
+pub fn process_totals() -> Option<Vec<(u32, String, u64, u64)>> {
+    static TOTALS: std::sync::Mutex<Option<Totals>> = std::sync::Mutex::new(None);
+    let cur = snapshot()?;
+    let mut totals = TOTALS.lock().unwrap_or_else(|e| e.into_inner());
+    let rows = totals.get_or_insert_with(Totals::default).add(&cur);
+    Some(rows.into_iter().map(|(pid, name, rx, tx)| (pid, app_name(pid, &name), rx, tx)).collect())
 }
 
 /// Running per-app counter: diff of consecutive snapshots, names cached per pid.
@@ -387,14 +447,27 @@ tcp4 192.168.1.14:60000<->9.9.9.9:443,5000,1000,\n";
     }
 
     #[test]
+    fn process_totals_only_grow_while_the_process_has_a_connection() {
+        let conn = |pid: u32, key: &str, rx: u64| Conn { pid, name: "curl".into(), key: key.into(), rx, tx: 0, socks: 1 };
+        let mut t = Totals::default();
+        assert_eq!(t.add(&[conn(1, "a", 100)]), [(1, "curl".to_string(), 100, 0)]);
+        // One connection closed, another opened: what the first moved stays counted.
+        assert_eq!(t.add(&[conn(1, "b", 30)]), [(1, "curl".to_string(), 130, 0)]);
+        assert_eq!(t.add(&[conn(1, "b", 50)]), [(1, "curl".to_string(), 150, 0)]);
+        assert!(t.add(&[]).is_empty());
+    }
+
+    #[test]
     fn app_names_come_from_the_outer_bundle() {
         assert_eq!(app_in_path("/Applications/Google Chrome.app/Contents/Frameworks/X.framework/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper").as_deref(), Some("Google Chrome"));
         assert_eq!(app_in_path("/usr/bin/curl"), None);
         // This test binary is not in a bundle: it keeps its own name.
+        #[cfg(target_os = "macos")]
         assert_eq!(app_name(std::process::id(), "me"), "me");
     }
 
     /// Live: one real snapshot parses (`cargo test -- --ignored live_nettop`).
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     #[ignore]
     fn live_nettop() {

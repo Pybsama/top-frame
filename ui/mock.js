@@ -103,7 +103,7 @@
     humanizer: "# Humanizer\n\nRewrites a draft so it sounds like you.\n\n## Sample output\n\n```text\nHumanizer: on\n---\nLast rewrite: 12 words\nTone: plain\n```\n\n## Notes\n\n- Needs a draft in the scratchpad.\n- See [the guide](https://example.com/guide).\n",
   };
   const api = {
-    dash: () => ({ version: "5.1.6", ping_warn_ms: settings.ping_warn_ms, loss_warn_pct: settings.loss_warn_pct, loss_bad_pct: settings.loss_bad_pct, battery_low_pct: settings.alerts.battery_low, pomodoro, paused: false, net_up: [99.88, 99.97], vpn_geo: "New York City, US", vpn_ip: "203.0.113.42", vpn_up_s: 11520, vpn_mtu: 1420, lid, awake, awake_left: awake ? 1500 : null, awake_trigger: awake, awake_why: "Claude Code is working", agents: [{ name: "Claude Code", pid: 4211, working: true }, { name: "OpenCode", pid: 5120, working: false }], awake_stats: [2, 5400], timer: timer ? [Math.max(1, timer - Math.floor(Date.now() / 1000)), 300] : null, hide: hideMode, powerbank,
+    dash: () => ({ version: "5.1.7", ping_warn_ms: settings.ping_warn_ms, loss_warn_pct: settings.loss_warn_pct, loss_bad_pct: settings.loss_bad_pct, battery_low_pct: settings.alerts.battery_low, pomodoro, paused: false, net_up: [99.88, 99.97], vpn_geo: "New York City, US", vpn_ip: "203.0.113.42", vpn_up_s: 11520, vpn_mtu: 1420, lid, awake, awake_left: awake ? 1500 : null, awake_trigger: awake, awake_why: "Claude Code is working", agents: [{ name: "Claude Code", pid: 4211, working: true }, { name: "OpenCode", pid: 5120, working: false }], awake_stats: [2, 5400], timer: timer ? [Math.max(1, timer - Math.floor(Date.now() / 1000)), 300] : null, hide: hideMode, powerbank,
       personal: { meeting: { enabled: true, access: "granted", message: "", settings_url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars", error: null, now: Math.floor(Date.now() / 1000), next: { title: "Standup", calendar: "Work", start: Math.floor(Date.now() / 1000) + 720, end: Math.floor(Date.now() / 1000) + 1800 }, today: [] },
         reminders: { enabled: true, access: "granted", message: "", settings_url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders", error: null, overdue: 2, due_today: 1, items: [] },
         focus: { enabled: true, state: "active", name: "Work", until: Math.floor(Date.now() / 1000) + 5400, reason: "", message: "" } },
@@ -195,6 +195,10 @@
     folders_cancel: () => true, reveal_path: () => null,
     launch_app: () => "Opening app",
     icon_open: () => "Opened", accessibility: () => ({ allowed: true }),
+    // The bar of hidden icons (panel.html#mock-panel).
+    hidden_list: () => ({ items: [["com.apple.Safari", "Safari"], ["com.tailscale.ipn.macos", "Tailscale"], ["com.dropbox.client", "Dropbox"], ["sys:6", "Wi-Fi"], ["sys:2", "Clock"]]
+      .map(([id, name]) => ({ id, name, icon: null, always: false })).concat([{ id: "com.example.updater", name: "Updater", icon: null, always: true }]) }),
+    hidden_open: () => "Opening",
     icon_list: () => ({ icons: iconOrder.map((id) => ({ id, name: { "com.apple.Safari": "Safari", "com.tailscale.ipn.macos": "Tailscale", "sys:6": "Wi-Fi", "sys:2": "Clock" }[id], own: false })) }),
     icon_move: ({ id, next_to, after }) => { iconOrder = iconOrder.filter((x) => x !== id); iconOrder.splice(iconOrder.indexOf(next_to) + (after ? 1 : 0), 0, id); return "Moved"; },
     bluetooth_set: ({ on }) => on ? "Bluetooth is on" : "Bluetooth is off",

@@ -29,11 +29,13 @@ fn own(name: &str, path: &str) -> bool {
 
 /// One launch agent or daemon from its plist as JSON (`plutil -convert json`). `disabled` holds the
 /// labels launchd reports as disabled for this user.
-pub fn parse_plist(json: &str, path: &str, kind: &'static str, disabled: &[String]) -> Option<Item> {
+pub fn parse_plist(json: &str, path: &str, kind: &'static str, overrides: &Overrides) -> Option<Item> {
     let v: Value = serde_json::from_str(json).ok()?;
     let label = v["Label"].as_str()?.to_string();
     let program = v["Program"].as_str().or_else(|| v["ProgramArguments"][0].as_str()).map(String::from);
-    let enabled = v["Disabled"].as_bool() != Some(true) && !disabled.contains(&label);
+    // The plist's `Disabled` key is only the default: launchd's own list, when it names the job, is the state.
+    let disabled = overrides.iter().find(|(l, _)| *l == label).map_or_else(|| v["Disabled"].as_bool() == Some(true), |(_, off)| *off);
+    let enabled = !disabled;
     Some(Item {
         own: own(&label, path) || program.as_deref().is_some_and(|p| own("", p)),
         name: label,
@@ -44,13 +46,20 @@ pub fn parse_plist(json: &str, path: &str, kind: &'static str, disabled: &[Strin
     })
 }
 
-/// Labels from `launchctl print-disabled gui/<uid>`: lines such as `"com.example.agent" => disabled`
-/// (older macOS: `=> true`).
-pub fn parse_disabled(out: &str) -> Vec<String> {
+/// Labels launchd has a say on, with whether each is off.
+type Overrides = [(String, bool)];
+
+/// `launchctl print-disabled`: each label launchd has a say on, with whether it is off.
+pub fn parse_overrides(out: &str) -> Vec<(String, bool)> {
     out.lines()
         .filter_map(|l| {
             let (label, state) = l.trim().split_once("=>")?;
-            matches!(state.trim(), "disabled" | "true").then(|| label.trim().trim_matches('"').to_string())
+            let off = match state.trim() {
+                "disabled" | "true" => true,
+                "enabled" | "false" => false,
+                _ => return None,
+            };
+            Some((label.trim().trim_matches('"').to_string(), off))
         })
         .collect()
 }
@@ -78,26 +87,26 @@ pub fn parse_login_items(out: &str) -> Vec<Item> {
 pub fn launch_items() -> Vec<Item> {
     use crate::tools::run_timeout;
     let uid = crate::platform::proc::current_uid();
-    let disabled_in =
-        |domain: &str| run_timeout("/bin/launchctl", &["print-disabled", domain], 5).map(|o| parse_disabled(&o)).unwrap_or_default();
+    let overrides_in =
+        |domain: &str| run_timeout("/bin/launchctl", &["print-disabled", domain], 5).map(|o| parse_overrides(&o)).unwrap_or_default();
     // Agents are switched off per user, daemons for the whole Mac.
-    let (user, system) = (disabled_in(&format!("gui/{uid}")), disabled_in("system"));
+    let (user, system) = (overrides_in(&format!("gui/{uid}")), overrides_in("system"));
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let mut dirs: Vec<(std::path::PathBuf, &'static str, &[String])> = vec![];
+    let mut dirs: Vec<(std::path::PathBuf, &'static str, &Overrides)> = vec![];
     if let Some(h) = home {
         dirs.push((h.join("Library/LaunchAgents"), "Launch agent (you)", &user));
     }
     dirs.push(("/Library/LaunchAgents".into(), "Launch agent (all users)", &user));
     dirs.push(("/Library/LaunchDaemons".into(), "Launch daemon", &system));
     let mut out = vec![];
-    for (dir, kind, disabled) in dirs {
+    for (dir, kind, overrides) in dirs {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         let mut paths: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "plist")).collect();
         paths.sort();
         for p in paths {
             let Some(path) = p.to_str() else { continue };
             let item = run_timeout("/usr/bin/plutil", &["-convert", "json", "-o", "-", path], 5)
-                .and_then(|j| parse_plist(&j, path, kind, disabled));
+                .and_then(|j| parse_plist(&j, path, kind, overrides));
             out.push(item.unwrap_or_else(|| Item {
                 name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
                 path: path.into(),
@@ -153,8 +162,12 @@ mod tests {
         let item = parse_plist(json, "/Users/me/Library/LaunchAgents/com.example.agent.plist", "Launch agent (you)", &[]).unwrap();
         assert_eq!(item.program.as_deref(), Some("/usr/local/bin/agent"));
         assert!(item.enabled && !item.own);
-        let off = parse_plist(json, "x.plist", "Launch agent (you)", &["com.example.agent".into()]).unwrap();
+        let off = parse_plist(json, "x.plist", "Launch agent (you)", &[("com.example.agent".into(), true)]).unwrap();
         assert!(!off.enabled, "launchd's disabled list wins");
+        let shipped_off = r#"{"Label":"com.example.agent","Disabled":true}"#;
+        let read = |o: &[(String, bool)]| parse_plist(shipped_off, "x.plist", "Launch agent (you)", o).unwrap().enabled;
+        assert!(!read(&[]));
+        assert!(read(&[("com.example.agent".into(), false)]), "switched on since: launchd's list wins over the file");
         let own = parse_plist(
             r#"{"Label":"TopFrame","Program":"/Applications/Top Frame.app/Contents/MacOS/barwatch"}"#,
             "t.plist",
@@ -166,9 +179,9 @@ mod tests {
     }
 
     #[test]
-    fn disabled_labels_parse_both_formats() {
+    fn launchd_overrides_parse_both_formats() {
         let out = "disabled services = {\n\t\"com.a\" => disabled\n\t\"com.b\" => enabled\n\t\"com.c\" => true\n}\n";
-        assert_eq!(parse_disabled(out), vec!["com.a".to_string(), "com.c".to_string()]);
+        assert_eq!(parse_overrides(out), [("com.a".to_string(), true), ("com.b".to_string(), false), ("com.c".to_string(), true)]);
     }
 
     #[test]

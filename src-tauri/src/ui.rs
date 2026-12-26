@@ -207,7 +207,6 @@ fn recent(closed_at: u64, now: u64) -> bool {
 }
 
 fn open_with(app: &AppHandle, kind: &'static str, anchor: Option<Rect>, welcome: bool, focus: Option<&str>) {
-    crate::mark("OPEN");
     let _one = lock(&STARTING);
     let st = app.state::<AppState>();
     rpc::check_socket();
@@ -277,7 +276,6 @@ fn start(app: &AppHandle, kind: &'static str, anchor: Option<[f64; 4]>, welcome:
         cmd.arg("--anchor").arg(format!("{x},{y},{w},{h}"));
     }
     let Ok(mut child) = cmd.spawn() else { return };
-    crate::mark("spawned");
     let pid = child.id();
     *lock(pid_slot(&st, kind)) = Some(pid);
     if kind == "popover" {
@@ -330,6 +328,49 @@ fn start(app: &AppHandle, kind: &'static str, anchor: Option<[f64; 4]>, welcome:
     });
 }
 
+// ------------------------------------------------------------------ the bar of hidden icons
+
+/// Takes the bar away. True when there was one.
+fn end_panel(st: &AppState) -> bool {
+    let pid = lock(&st.panel_pid).take();
+    pid.map(terminate).is_some()
+}
+
+pub fn close_panel(app: &AppHandle) {
+    end_panel(&app.state::<AppState>());
+}
+
+/// A click on the chevron with `hide.reveal_as` "panel": shows the bar of hidden icons under it, or takes
+/// it away. A process of its own, like the dashboard, so the tray keeps no web view.
+pub fn toggle_panel(app: &AppHandle, anchor: Rect) {
+    let _one = lock(&STARTING);
+    let st = app.state::<AppState>();
+    // The click that now asks for it may have just closed it, by taking the focus away.
+    if end_panel(&st) || recent(st.panel_closed.load(Relaxed), st.now_ms()) {
+        return;
+    }
+    rpc::check_socket();
+    let Ok(exe) = std::env::current_exe() else { return };
+    let [x, y, w, h] = anchor_arr(anchor);
+    let mut cmd = Command::new(exe);
+    cmd.args(["--ui", "panel", "--anchor"]).arg(format!("{x},{y},{w},{h}"));
+    cmd.env("TOPFRAME_SOCK", rpc::socket_path()).stdin(Stdio::null()).stdout(Stdio::null());
+    let Ok(mut child) = cmd.spawn() else { return };
+    let pid = child.id();
+    *lock(&st.panel_pid) = Some(pid);
+    let app = app.clone();
+    let _ = thread::Builder::new().name("bw-panel-wait".into()).stack_size(128 * 1024).spawn(move || {
+        let _ = child.wait();
+        let _one = lock(&STARTING);
+        let st = app.state::<AppState>();
+        let mut slot = lock(&st.panel_pid);
+        if *slot == Some(pid) {
+            *slot = None;
+            st.panel_closed.store(st.now_ms(), Relaxed);
+        }
+    });
+}
+
 fn pid_slot<'a>(st: &'a AppState, kind: &str) -> &'a Mutex<Option<u32>> {
     if kind == "popover" {
         &st.pop_pid
@@ -346,7 +387,7 @@ fn terminate(pid: u32) {
 /// Closes any open UI process (used on quit).
 pub fn close_all(app: &AppHandle) {
     let st = app.state::<AppState>();
-    for slot in [&st.pop_pid, &st.set_pid] {
+    for slot in [&st.pop_pid, &st.set_pid, &st.panel_pid] {
         if let Some(pid) = lock(slot).take() {
             terminate(pid);
         }
@@ -357,7 +398,6 @@ pub fn close_all(app: &AppHandle) {
 
 #[tauri::command]
 async fn rpc(cmd: String, args: Option<Value>) -> Result<Value, String> {
-    if cmd.starts_with("MARK") { crate::mark(&cmd); return Ok(Value::Null); }
     rpc::call(&cmd, args.unwrap_or(Value::Null)).await
 }
 
@@ -445,34 +485,12 @@ fn lean_webview_config() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewC
         for i in 0..n {
             let f: *mut AnyObject = msg_send![&*features, objectAtIndex: i];
             let key: Option<Retained<NSString>> = msg_send![f, key];
-            let skip = std::env::var("EXP_SKIP").unwrap_or_default();
-            let name = key.map(|k| k.to_string()).unwrap_or_default();
-            if skip.split(',').any(|x| x == name) {
-                continue;
-            }
-            let on = match Some(name.as_str()) {
+            let on = match key.map(|k| k.to_string()).as_deref() {
                 Some("AcceleratedDrawingEnabled" | "PreferPageRenderingUpdatesNear60FPSEnabled") => false,
                 Some("CSSCornerShapeEnabled") => true,
                 _ => continue,
             };
             let _: () = msg_send![&*prefs, _setEnabled: on, forFeature: f];
-        }
-        Some(cfg)
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn warm_webkit() -> Option<objc2::rc::Retained<objc2_web_kit::WKWebViewConfiguration>> {
-    use objc2::{msg_send, runtime::AnyObject, sel};
-    let mtm = objc2::MainThreadMarker::new()?;
-    // SAFETY: guarded SPI.
-    unsafe {
-        let cfg = objc2_web_kit::WKWebViewConfiguration::new(mtm);
-        let pool: *mut AnyObject = msg_send![&*cfg, processPool];
-        let can: bool = msg_send![pool, respondsToSelector: sel!(_warmInitialProcess)];
-        crate::mark(&format!("can warm {can}"));
-        if can {
-            let _: () = msg_send![pool, _warmInitialProcess];
         }
         Some(cfg)
     }
@@ -548,11 +566,17 @@ fn place(w: &tauri::WebviewWindow, a: [f64; 4]) {
 /// Puts the dashboard under its status item, kept on the monitor.
 #[cfg(target_os = "macos")]
 fn place(w: &tauri::WebviewWindow, a: [f64; 4]) {
+    place_wide(w, a, None);
+}
+
+/// `place` with the width in logical px when the window was only just resized.
+#[cfg(target_os = "macos")]
+fn place_wide(w: &tauri::WebviewWindow, a: [f64; 4], wide: Option<f64>) {
     let scale = w.scale_factor().unwrap_or(1.0);
     // The status item's monitor, not the window's: with two displays they differ.
     let mon = w.monitor_from_point(a[0] + a[2] / 2.0, a[1]).ok().flatten().or_else(|| w.current_monitor().ok().flatten());
     let (mx, mw) = mon.map_or((0.0, f64::MAX / 4.0), |m| (m.position().x as f64, m.size().width as f64));
-    let width = w.outer_size().map_or(POP_W * scale, |s| s.width as f64);
+    let width = wide.map_or_else(|| w.outer_size().map_or(POP_W * scale, |s| s.width as f64), |w| w * scale);
     let x = popover_x(a[0], a[2], width, mx, mw, 8.0 * scale);
     let _ = w.set_position(PhysicalPosition::new(x, a[1] + a[3] + 4.0 * scale));
 }
@@ -646,7 +670,6 @@ fn rest_settings(w: tauri::WebviewWindow) {
 /// The window stays hidden until its page is built (no white flash); the page calls this then. Idempotent, so the start-up fallback below can call it too.
 #[tauri::command]
 fn popover_ready(w: tauri::WebviewWindow) {
-    crate::mark("popover_ready");
     if WARM.swap(false, Relaxed) {
         return rest(&w);
     }
@@ -655,7 +678,6 @@ fn popover_ready(w: tauri::WebviewWindow) {
     }
     let _ = w.show();
     let _ = w.set_focus();
-    crate::mark("SHOWN");
     #[cfg(target_os = "macos")]
     {
         // The shadow follows the drawn shape, so refresh it once the first frame is on screen.
@@ -732,6 +754,9 @@ pub fn popover_x(anchor_x: f64, anchor_w: f64, win_w: f64, mon_x: f64, mon_w: f6
 }
 
 pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Option<&str>, keep_s: u64, warm: bool) {
+    if kind == "panel" {
+        return run_panel(anchor);
+    }
     KEEP_S.store(keep_s.min(120), Relaxed);
     WARM.store(warm, Relaxed);
     HIDDEN.store(warm, Relaxed);
@@ -759,12 +784,6 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
             .and_then(Result::ok)
             .unwrap_or(Value::Null)
     });
-    crate::mark("bootstrapped");
-    #[cfg(target_os = "macos")]
-    let early = std::env::var_os("EXP_EARLY").is_some().then(warm_webkit);
-    #[cfg(target_os = "macos")]
-    std::mem::forget(early);
-    crate::mark("early done");
     tauri::async_runtime::set(rt.handle().clone());
     let popover = kind == "popover";
     let builder = tauri::Builder::default();
@@ -776,7 +795,6 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            crate::mark("setup");
             let label = if popover { "popover" } else { "settings" };
             let script = format!(
                 "window.__VIEW='{label}';window.__INITIAL_STATE__={initial};{}{}{}",
@@ -786,14 +804,8 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
                 if popover { "window.__MATERIAL='solid';" } else { "" }
             );
             let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into())).initialization_script(&script);
-            crate::mark("config..");
-
             #[cfg(target_os = "macos")]
-            let lean = if std::env::var_os("EXP_NOLEAN").is_some() { None } else { lean_webview_config() };
-            #[cfg(target_os = "macos")]
-            crate::mark("..config");
-            #[cfg(target_os = "macos")]
-            let builder = match lean {
+            let builder = match lean_webview_config() {
                 Some(cfg) => builder.with_webview_configuration(cfg),
                 None => builder,
             };
@@ -830,7 +842,6 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
                 let builder = builder.hidden_title(true);
                 builder.build()?
             };
-            crate::mark("window built");
             if popover {
                 listen_for_reopen(app.handle().clone());
                 apply_material(&w, POP_RADIUS);
@@ -903,6 +914,92 @@ pub fn run_child(kind: &str, anchor: Option<[f64; 4]>, welcome: bool, focus: Opt
     tauri_app.run(|_, _| {});
 }
 
+/// The bar of hidden icons is never wider or taller than this (logical px); its page scrolls past it.
+const PANEL_MAX: (f64, f64) = (560.0, 440.0);
+const PANEL_RADIUS: f64 = 16.0;
+/// Where the chevron is, for when the bar knows its size.
+static PANEL_AT: Mutex<Option<[f64; 4]>> = Mutex::new(None);
+
+/// The size the page measured, kept within bounds.
+fn panel_size(width: f64, height: f64) -> (f64, f64) {
+    let fit = |v: f64, least: f64, most: f64| if v.is_finite() { v.ceil().clamp(least, most) } else { most };
+    (fit(width, 120.0, PANEL_MAX.0), fit(height, 48.0, PANEL_MAX.1))
+}
+
+/// The page of the bar has drawn its icons: size the window to them, put it under the chevron, show it.
+#[tauri::command]
+fn panel_ready(w: tauri::WebviewWindow, width: f64, height: f64) {
+    if w.label() != "panel" {
+        return;
+    }
+    let (width, height) = panel_size(width, height);
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    if let Some(a) = *lock(&PANEL_AT) {
+        #[cfg(target_os = "macos")]
+        place_wide(&w, a, Some(width));
+        #[cfg(not(target_os = "macos"))]
+        place(&w, a);
+    }
+    popover_ready(w);
+}
+
+fn run_panel(anchor: Option<[f64; 4]>) {
+    *lock(&PANEL_AT) = anchor;
+    let parent = crate::platform::proc::parent_pid();
+    spawn_small("bw-watchdog", move || loop {
+        thread::sleep(Duration::from_secs(2));
+        if crate::platform::proc::parent_pid() != parent {
+            std::process::exit(0);
+        }
+    });
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("bw-ui-async")
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    tauri::async_runtime::set(rt.handle().clone());
+    let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![rpc, close_window, panel_ready, set_theme])
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let builder = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()));
+            #[cfg(target_os = "macos")]
+            let builder = match lean_webview_config() {
+                Some(cfg) => builder.with_webview_configuration(cfg),
+                None => builder,
+            };
+            let w = builder
+                .title("Hidden icons")
+                .inner_size(PANEL_MAX.0, 120.0)
+                .resizable(false)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .visible(false)
+                .transparent(true)
+                .build()?;
+            apply_material(&w, PANEL_RADIUS);
+            let w2 = w.clone();
+            w.on_window_event(move |e| {
+                if let (WindowEvent::Focused(false), None) = (e, std::env::var_os("TOPFRAME_KEEP_OPEN")) {
+                    let _ = w2.close();
+                }
+            });
+            // A page that never draws (script error) leaves nothing behind.
+            later(&w, "bw-panel", Duration::from_secs(3), |w| {
+                if !w.is_visible().unwrap_or(false) {
+                    let _ = w.close();
+                }
+            });
+            Ok(())
+        })
+        .build(crate::context())
+        .expect("failed to build the bar of hidden icons");
+    app.run(|_, _| {});
+}
+
 /// The Lid Page (from Lidkill): `url` in a window locked to its site, with the countdown and a
 /// Cancel button on top. A short-lived process of its own, ended by the tray when the countdown
 /// stops; Cancel asks the tray to stop it. `label` is the action's name, or "preview".
@@ -958,6 +1055,14 @@ mod tests {
         assert_eq!(parse_anchor("1,2,3"), None);
         assert_eq!(parse_anchor("a,b,c,d"), None);
         assert_eq!(parse_anchor("1,2,3,inf"), None);
+    }
+
+    #[test]
+    fn the_bar_of_hidden_icons_stays_within_its_bounds() {
+        assert_eq!(panel_size(346.4, 92.0), (347.0, 92.0));
+        assert_eq!(panel_size(10.0, 10.0), (120.0, 48.0));
+        assert_eq!(panel_size(9000.0, 9000.0), PANEL_MAX);
+        assert_eq!(panel_size(f64::NAN, f64::INFINITY), PANEL_MAX);
     }
 
     #[test]

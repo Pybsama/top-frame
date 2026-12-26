@@ -1,0 +1,13 @@
+{
+  "id": "week-number",
+  "name": "Week number",
+  "description": "The week of the year, the day of the year and how much of the year is over. Works offline.",
+  "entry": "week-number.sh",
+  "refreshSeconds": 600,
+  "timeoutSeconds": 5,
+  "render": "both",
+  "quality": 5,
+  "ramMb": 3,
+  "icon": "clock",
+  "category": "data"
+}

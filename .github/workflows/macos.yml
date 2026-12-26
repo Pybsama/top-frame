@@ -1,22 +1,154 @@
 name: macOS
+
+# The Rust side on a Mac. GitHub's macOS runners are scarce: a job can wait 15 minutes and then be
+# dropped ("not acquired by Runner"). So this is one job, and it runs only when a change can affect
+# it. Everything that does not need a Mac is in ci.yml, on Linux. When a job was dropped, run it by hand
+# on an Intel Mac: `gh workflow run macos.yml --ref BRANCH -f runner=macos-26-intel`.
+# One run has to say everything, so a failed step does not stop the ones after it.
+
 on:
+  push:
+    branches: [main]
+    paths: [src-tauri/**, plugins/**, scripts/plugin-lint.sh, scripts/make-actions.sh, scripts/test-actions.sh, .github/workflows/macos.yml]
+  pull_request:
+    paths: [src-tauri/**, plugins/**, scripts/plugin-lint.sh, scripts/make-actions.sh, scripts/test-actions.sh, .github/workflows/macos.yml]
   workflow_dispatch:
     inputs:
-      runner: { type: string, default: macos-latest }
-      only: { type: string, default: "" }
+      runner:
+        description: Mac that runs it. macos-26-intel has the same macOS and Xcode; use it when no Apple silicon Mac is free
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
+      only:
+        description: Run only the tests with this in their name, and none of the other steps
+
+concurrency:
+  group: macos-${{ github.ref }}-${{ inputs.only }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
-  times:
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
+  check:
+    name: ${{ inputs.only && format('only {0} (macos)', inputs.only) || 'check (macos)' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          save-if: false
-      - run: cargo build --release --manifest-path src-tauri/Cargo.toml --features custom-protocol --locked
-        env: { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
-      - run: python3 scripts/times.py src-tauri/target/release/barwatch
+          # Only main saves: a pull request's cache is no use to other branches, and they fill the
+          # repository's 10 GB, where GitHub drops the ones releases need.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Format
+        if: ${{ !inputs.only }}
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - name: Clippy
+        if: ${{ !cancelled() && !inputs.only }}
+        run: |
+          set +e
+          cargo clippy --manifest-path src-tauri/Cargo.toml --features custom-protocol --all-targets --locked --message-format=json -- -D warnings > "$RUNNER_TEMP/clippy.jsonl" 2>&1
+          result=$?
+          python3 - "$RUNNER_TEMP/clippy.jsonl" <<'PY'
+          import json, sys
+          escape = lambda value: str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          for line in open(sys.argv[1], encoding="utf-8"):
+              try:
+                  event = json.loads(line)
+              except json.JSONDecodeError:
+                  text = line.strip()
+                  if text and any(word in text.lower() for word in ("error:", "failed", "cannot", "could not")):
+                      print(f"::error title=Clippy process::{escape(text)}")
+                  continue
+              if event.get("reason") != "compiler-message":
+                  continue
+              diagnostic = event.get("message", {})
+              if diagnostic.get("level") not in ("warning", "error"):
+                  continue
+              span = next((s for s in diagnostic.get("spans", []) if s.get("is_primary")), {})
+              props = []
+              if span.get("file_name"):
+                  props.append("file=" + escape(span["file_name"]))
+              if span.get("line_start"):
+                  props.append("line=" + str(span["line_start"]))
+              code = diagnostic.get("code") or {}
+              props.append("title=" + escape(code.get("code", "Rust diagnostic")))
+              print(f"::error {','.join(props)}::{escape(diagnostic.get('message', ''))}")
+          PY
+          cat "$RUNNER_TEMP/clippy.jsonl"
+          exit "$result"
+      # A test that hangs would keep the Mac for hours: after three minutes its stacks are printed and it ends.
+      - name: Tests
+        if: ${{ !cancelled() }}
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          tests() { cargo test --manifest-path src-tauri/Cargo.toml --features custom-protocol --locked "$@"; }
+          tests --no-run
+          (
+            sleep 180
+            pid=$(pgrep -f '/barwatch-[0-9a-f]+' | head -1)
+            echo "Still running after three minutes, so it is stopped here. Its stacks:"
+            sudo sample "$pid" 2 -file "$RUNNER_TEMP/hang.txt" > /dev/null || true
+            sudo sed '/^Total number in stack/,$d' "$RUNNER_TEMP/hang.txt" || true
+            kill -9 "$pid"
+          ) &
+          guard=$!
+          result=0
+          tests -- "$ONLY" || result=$?
+          kill "$guard" 2> /dev/null || true
+          exit "$result"
+      # The declared minimum (rust-version in src-tauri/Cargo.toml), not the stable used above.
+      - name: Check on the minimum Rust version
+        if: ${{ !cancelled() && !inputs.only }}
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' src-tauri/Cargo.toml)
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" check --manifest-path src-tauri/Cargo.toml --features custom-protocol --locked
+      # Into an empty app, because the real one is only built for a release.
+      - name: Actions for the Shortcuts app
+        if: ${{ !cancelled() && !inputs.only }}
+        run: |
+          app="$RUNNER_TEMP/Top Frame.app"; mkdir -p "$app/Contents/MacOS"
+          echo 'int main(void) { return 0; }' > "$RUNNER_TEMP/empty.c"
+          clang -arch arm64 -arch x86_64 -o "$app/Contents/MacOS/barwatch" "$RUNNER_TEMP/empty.c"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string io.github.ollama123.barwatch "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string barwatch "$app/Contents/Info.plist"
+          plutil -insert CFBundleShortVersionString -string "$(jq -r .version src-tauri/tauri.conf.json)" "$app/Contents/Info.plist"
+          scripts/make-actions.sh "$app"
+          actions="$app/Contents/Extensions/Actions.appex/Contents"
+          lipo "$actions/MacOS/Actions" -verify_arch arm64 x86_64
+          test "$(jq '.actions | length' "$actions/Resources/Metadata.appintents/extract.actionsdata")" = 13
+          # Only what macOS takes for an extension says this. It ends anything else, and then no action runs.
+          { "$actions/MacOS/Actions" 2>&1 || true; } | grep "cannot be run directly"
+          scripts/test-actions.sh
+      - name: Plugin lint (every bundled plugin is verified)
+        if: ${{ !cancelled() && !inputs.only }}
+        run: |
+          status=0
+          for dir in plugins/*/; do
+            echo "::group::${dir}"
+            failed=
+            scripts/plugin-lint.sh "$dir" 2>&1 || failed=1
+            echo "::endgroup::"
+            if [ -n "$failed" ]; then
+              echo "::error title=Plugin lint::${dir} failed"
+              status=1
+            fi
+            for field in quality ramMb category icon; do
+              if ! jq -e "has(\"$field\")" "${dir}plugin.json" >/dev/null; then
+                echo "::error title=Plugin store metadata::${dir}plugin.json is missing \"$field\" (the store lists only plugins that carry quality, ramMb, category and icon)"
+                status=1
+              fi
+            done
+            if [ ! -f "${dir}README.md" ]; then
+              echo "::error title=Plugin store metadata::${dir}README.md is missing"
+              status=1
+            fi
+          done
+          exit "$status"
