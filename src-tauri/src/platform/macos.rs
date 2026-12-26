@@ -23,5 +23,6 @@ pub fn base() -> Capabilities {
         call_audio_triggers: true,
         fullscreen_trigger: true,
         bluetooth: true,
+        app_traffic: true,
     }
 }

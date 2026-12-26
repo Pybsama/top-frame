@@ -5,6 +5,16 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
+## Unreleased
+
+**Linux: see which programs use the network.**
+
+### Added
+
+- **Linux: traffic per app.** The Network tab lists what each program is moving, keeps the optional 7-day history, and
+  Data usage shows today's top apps. It needs `ss` (iproute2), which most distributions ship, and counts the TCP
+  connections of your own programs: HTTP/3 and other users' traffic show as Other.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**
