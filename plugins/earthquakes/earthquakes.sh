@@ -49,7 +49,20 @@ now=$(/bin/date +%s)
 from=$(/bin/date -u -r $((now - 604800)) +%Y-%m-%dT%H:%M:%S)
 json=$(/usr/bin/curl -q -sS -f --compressed --connect-timeout 3 --max-time 8 --max-filesize 2000000 \
   "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&eventtype=earthquake&orderby=time&limit=8&minmagnitude=$least&starttime=$from$around" 2>/dev/null) || json=""
-case "$json" in *[![:space:]]*) ;; *) say 'Quakes offline' 'The U.S. Geological Survey did not answer' ;; esac
+# The last answer to the same question stays up for six hours while there is no new one. How long ago
+# each earthquake was is worked out on every run.
+keep="${TOPFRAME_CACHE:-$HOME}/last" asked="$least$around"
+note=''
+if printf '%s' "$json" | jq -e '.features | type == "array"' >/dev/null 2>&1; then
+  printf '%s\n%s' "$asked" "$json" > "$keep" 2>/dev/null
+else
+  seen=$(/usr/bin/stat -f %m "$keep" 2>/dev/null) || seen=0
+  if [ $((now - seen)) -lt 21600 ] && [ "$(sed -n 1p "$keep")" = "$asked" ]; then
+    json=$(sed 1d "$keep") note="No answer now, list of $(/bin/date -r "$seen" '+%H:%M')"
+  else
+    case "$json" in *[![:space:]]*) ;; *) say 'Quakes offline' 'The U.S. Geological Survey did not answer' ;; esac
+  fi
+fi
 printf '%s' "$json" | jq -r --argjson now "$now" --arg title "$title" '
   def flat: tostring | gsub("[[:cntrl:]|]"; " ");
   def mag: (. * 10 | round) as $n | "\($n / 10 | floor).\($n % 10)";
@@ -60,5 +73,6 @@ printf '%s' "$json" | jq -r --argjson now "$now" --arg title "$title" '
     (if $all[0] then empty else "None in the last 7 days" end),
     ($all[] | "\(.mag | mag) · \(.place // "Unknown place" | flat) · \(.time | ago) ago\(if .tsunami == 1 then " · tsunami information" else "" end)\(if .mag >= 6 then " | color=red" else "" end)\(if (.url // "") | test("^https://earthquake\\.usgs\\.gov/[A-Za-z0-9/_-]+$") then " | href=\(.url)" else "" end)")' 2>/dev/null ||
   say 'Quakes ?' 'The U.S. Geological Survey sent an answer this plugin does not understand'
+[ -z "$note" ] || printf '%s\n' "$note"
 printf 'Map of the last week | href=https://earthquake.usgs.gov/earthquakes/map/\n'
 exit 0

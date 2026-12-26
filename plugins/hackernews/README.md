@@ -18,3 +18,4 @@ Open Hacker News | href=https://news.ycombinator.com/
 
 - The number in the menu bar is the first story's points.
 - Network: `hacker-news.firebaseio.com`, the official public interface, every 10 minutes. No key.
+- Through a short outage, such as just after the Mac wakes, the last stories stay up for up to six hours.

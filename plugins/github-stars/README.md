@@ -26,3 +26,4 @@ Latest: v2.1.0 of 20 Dec 2026, 5,310 downloads | href=https://github.com/octocat
 - "Today" counts from the last number seen on an earlier day. After days without a look it says since when.
 - Downloads are those of the files of the latest release.
 - Network: two requests to `api.github.com` for each repository. Without a token GitHub allows 60 an hour for your whole network.
+- Through a short outage the last numbers stay up for up to six hours.

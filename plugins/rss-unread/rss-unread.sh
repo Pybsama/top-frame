@@ -16,9 +16,23 @@ case "$url" in http://* | https://*) ;; *) say 'Feed ?' 'The feed address must s
 
 # The program is a quoted string, not a heredoc: a heredoc needs a temp file the sandbox refuses.
 # The address can hold a key, so curl gets it on standard input: arguments show up in the process list.
+# The last feed stays up for six hours while there is no new one. It is filed under a checksum of the
+# address, not the address itself.
+cd "${TOPFRAME_CACHE:-$HOME}" || exit 1
+kept="feed-$(printf '%s' "$url" | cksum | tr -cd '0-9')"
+note=''
+rm -f feed.new
 printf 'url = "%s"\n' "$(printf '%s' "$url" | tr -d '\r\n' | sed 's/[\\"]/\\&/g')" |
-  /usr/bin/curl -q -g -sS -L --compressed --connect-timeout 3 --max-time 7 --max-filesize 5000000 -K - 2>/dev/null |
-  /usr/bin/perl -CO -MTime::Local -MEncode -e '
+  /usr/bin/curl -q -g -sS -L --compressed --connect-timeout 3 --max-time 7 --max-filesize 5000000 -o feed.new -K - 2>/dev/null
+# Only what looks like a feed is kept, not the sign-in page of a hotel network.
+if LC_ALL=C grep -Eqi '<(rss|feed|rdf:RDF)([[:space:]>]|$)' feed.new 2>/dev/null; then rm -f feed-*; mv feed.new "$kept"; body=$kept
+elif [ -s feed.new ]; then body=feed.new
+else
+  seen=$(/usr/bin/stat -f %m "$kept" 2>/dev/null) || seen=0
+  if [ $(($(/bin/date +%s) - seen)) -lt 21600 ]; then body=$kept note="No answer now, feed of $(/bin/date -r "$seen" '+%H:%M')"
+  else body=/dev/null; fi
+fi
+FEED_NOTE=$note /usr/bin/perl -CO -MTime::Local -MEncode -e '
 use strict; use utf8;
 my $raw = do { local $/; <STDIN> } // "";
 sub out { print shift, "\n---\n", map { "$_\n" } @_; exit }
@@ -84,5 +98,7 @@ for my $i (grep { $_ } @items[0 .. 9]) {
   my $day = @t ? sprintf(" · %d %s", $t[3], (qw(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec))[$t[4]]) : "";
   my $title = length $i->[0] > 90 ? substr($i->[0], 0, 89) . "…" : $i->[0];
   print $title, $day, ($i->[1] =~ m{^https?://\S+$} ? " | href=$i->[1]" : ""), "\n";
-}'
+}
+print "$ENV{FEED_NOTE}\n" if $ENV{FEED_NOTE};' < "$body"
+rm -f feed.new
 exit 0

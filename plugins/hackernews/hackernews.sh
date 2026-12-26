@@ -7,10 +7,19 @@ say() { printf '%s\n---\n' "$1"; shift; printf '%s\n' "$@"; exit 0; }
 command -v jq >/dev/null 2>&1 || say 'HN ?' 'jq is missing. On macOS 14 and older run: brew install jq'
 
 api=https://hacker-news.firebaseio.com/v0
+# The last stories stay up through a short outage, such as the moments after the Mac wakes.
+keep="${TOPFRAME_CACHE:-$HOME}/last"
+offline() {
+  seen=$(/usr/bin/stat -f %m "$keep" 2>/dev/null) || say 'HN offline' "$1"
+  [ $(($(/bin/date +%s) - seen)) -lt 21600 ] || say 'HN offline' "$1"
+  /bin/cat "$keep"
+  printf 'No answer now, stories from %s\n' "$(/bin/date -r "$seen" '+%H:%M')"
+  exit 0
+}
 # Story IDs are integers in the API. Never interpolate an arbitrary response string into curl config.
 ids=$(/usr/bin/curl -q -sS --connect-timeout 3 --max-time 4 "$api/topstories.json" 2>/dev/null |
   jq -r '.[:5][]? | select(type == "number") | select(. >= 0 and . == floor) | tostring' 2>/dev/null)
-[ -n "$ids" ] || say 'HN offline' 'Hacker News did not answer'
+[ -n "$ids" ] || offline 'Hacker News did not answer'
 
 rows=$(for id in $ids; do printf 'url = "%s/item/%s.json"\n' "$api" "$id"; done |
   /usr/bin/curl -q -sS -Z --connect-timeout 3 --max-time 4 -K - 2>/dev/null |
@@ -22,6 +31,7 @@ rows=$(for id in $ids; do printf 'url = "%s/item/%s.json"\n' "$api" "$id"; done 
     | if length == 0 then empty else "HN \(.[0].score // 0)", "---" end,
       (.[] | (.url // "" | if test("^https?://[^[:space:]|]+$") then . else null end) as $u
         | "\(.title | flat) · \(.score // 0) points · \(.descendants // 0) comments | href=\($u // "https://news.ycombinator.com/item?id=\(.id)")")' 2>/dev/null)
-[ -n "$rows" ] || say 'HN offline' 'The stories could not be loaded'
+[ -n "$rows" ] || offline 'The stories could not be loaded'
+printf '%s\nOpen Hacker News | href=https://news.ycombinator.com/\n' "$rows" > "$keep" 2>/dev/null
 printf '%s\nOpen Hacker News | href=https://news.ycombinator.com/\n' "$rows"
 exit 0

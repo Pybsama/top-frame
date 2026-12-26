@@ -40,6 +40,12 @@ features of its own.**
 - **The buttons at the top of Tools no longer cover the first heading** in a wide window.
 - The first hour of the weather forecast has room under the day's numbers.
 
+### Changed
+
+- **Plugins stay useful through a short outage.** News feed, Hacker News, Earthquakes and GitHub stars keep their last answer for up to
+  six hours and say so, instead of showing "offline" right after your Mac wakes.
+- **Disk activity** starts fewer programs on each of its runs.
+
 ## 5.1.6
 
 **A display's minimal bar no longer shows the time.**

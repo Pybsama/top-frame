@@ -29,3 +29,4 @@ Map of the last week | href=https://earthquake.usgs.gov/earthquakes/map/
 - This is not a warning system: an earthquake shows up minutes after it happened.
 - Outside the United States the Geological Survey lists small earthquakes only in part.
 - Network: `earthquake.usgs.gov`, and `geocoding-api.open-meteo.com` once for the city. No key.
+- While the Geological Survey does not answer, the last list stays up for up to six hours, and a row says so.

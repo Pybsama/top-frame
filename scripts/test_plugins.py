@@ -850,6 +850,31 @@ class NewPluginTests(PluginCase):
         self.assertIn("Tomorrow: 1.0 to 10.0 ct", rows)
         self.assertEqual(self.run_plugin("electricity-price", POWER_ZONE="FR")[0], "Power ?")
 
+    def test_the_last_answer_stays_up_through_an_outage(self):
+        gone = "http://127.0.0.1:1"
+        Site.pages = {"/v0/topstories.json": b"[7]", "/v0/item/7.json": json.dumps({"id": 7, "title": "A story", "score": 9}).encode()}
+        hn = "https://hacker-news.firebaseio.com"
+        self.run_plugin("hackernews", swap=[(hn, f"http://{self.host}")])
+        rows = self.run_plugin("hackernews", now=int(time.time()), swap=[(hn, gone)])
+        self.assertEqual((rows[0], rows[-1].startswith("No answer now, stories from ")), ("HN 9", True))
+        self.assertEqual(self.run_plugin("hackernews", now=int(time.time()) + 30_000, swap=[(hn, gone)])[0], "HN offline")
+
+        usgs = "https://earthquake.usgs.gov"
+        quake = {"features": [{"properties": {"mag": 5.5, "place": "There", "time": (int(time.time()) - 3600) * 1000}}]}
+        self.web("earthquakes", {"/fdsnws/event/1/query": quake}, usgs, now=int(time.time()))
+        rows = self.run_plugin("earthquakes", now=int(time.time()) + 3600, swap=[(usgs, gone)])
+        self.assertEqual((rows[0], rows[-2].startswith("No answer now, list of ")), ("M5.5 2h ago", True), "the age is worked out anew")
+        self.assertEqual(self.run_plugin("earthquakes", now=int(time.time()), swap=[(usgs, gone)], QUAKE_MAGNITUDE="3")[0], "Quakes offline", "another question")
+
+        feed = f"http://{self.host}/feed"
+        Site.pages = {"/feed": b"<rss><channel><title>Mine</title><item><title>Hello</title></item></channel></rss>"}
+        self.run_plugin("rss-unread", RSS_URL=feed)
+        Site.pages = {}
+        Site.pages["/feed"] = b""
+        rows = self.run_plugin("rss-unread", now=int(time.time()), RSS_URL=feed)
+        self.assertEqual((rows[0], rows[2], rows[-1].startswith("No answer now, feed of ")), ("1 items", "Mine", True))
+        self.assertEqual(self.run_plugin("rss-unread", RSS_URL=feed + "other")[0], "Feed offline")
+
     def test_earthquakes(self):
         quake = {"features": [{"properties": {"mag": 6.04, "place": "Somewhere | odd", "time": (self.NOW - 7200) * 1000, "tsunami": 1,
                                               "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us1"}},

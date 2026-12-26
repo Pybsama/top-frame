@@ -48,7 +48,17 @@ rows=$(for repo in $repos; do
   jq -c --arg repo "$repo" --slurpfile new "release-$n.json" '{$repo, stars: .stargazers_count, forks: (.forks_count // 0), open: (.open_issues_count // 0),
     tag: $new[0].tag_name, at: $new[0].published_at, got: ([$new[0].assets[]?.download_count // 0] | add)}' "repo-$n.json"
 done)
-case "$rows" in *'"stars"'*) ;; *'"missing":true'*) ;; *) say 'Stars offline' 'GitHub did not answer' ;; esac
+# The last numbers stay up for six hours while GitHub does not answer.
+keep="last" asked=$(printf '%s' "$repos" | tr '\n' ' ')
+case "$rows" in
+  *'"stars"'* | *'"missing":true'*) ;;
+  *)
+    seen=$(/usr/bin/stat -f %m "$keep" 2>/dev/null) || seen=0
+    [ $((now - seen)) -lt 21600 ] && [ "$(sed -n 1p "$keep")" = "$asked" ] || say 'Stars offline' 'GitHub did not answer'
+    sed 1d "$keep"
+    printf 'No answer now, numbers from %s\n' "$(/bin/date -r "$seen" '+%H:%M')"
+    exit 0 ;;
+esac
 
 # days.json keeps for each repository the last count, and the one new stars are counted from: the last of
 # an earlier day, or on the first day the very first.
@@ -59,7 +69,7 @@ printf '%s\n' "$rows" | jq -cs --arg day "$(/bin/date -r "$now" +%Y-%m-%d)" --sl
     | {key: .repo, value: (if ($o.last | type) != "number" then {$day, from: .stars, since: $day} elif $o.day == $day then {$day, from: $o.from, since: $o.since} else {$day, from: $o.last, since: $o.day} end + {last: $r.stars})}) | from_entries)' > days.new 2>/dev/null &&
   mv days.new days.json
 
-printf '%s\n' "$rows" | jq -rs --slurpfile days days.json --arg yesterday "$(/bin/date -r $((now - 86400)) +%Y-%m-%d)" '
+shown=$(printf '%s\n' "$rows" | jq -rs --slurpfile days days.json --arg yesterday "$(/bin/date -r $((now - 86400)) +%Y-%m-%d)" '
   def commas: tostring | [while(length > 0; .[:-3]) | .[-3:]] | reverse | join(",");
   def count($one; $many): "\(commas) \(if . == 1 then $one else $many end)";
   def gain: if . > 0 then "+\(commas)" else "-\(-. | commas)" end;
@@ -71,6 +81,8 @@ printf '%s\n' "$rows" | jq -rs --slurpfile days days.json --arg yesterday "$(/bi
         "\(.forks | count("fork"; "forks")) · \(.open | count("open issue or pull request"; "open issues and pull requests")) | href=https://github.com/\(.repo)/issues",
         (if .tag then "Latest: \(.tag | flat)\(if .at then " of \(.at | fromdate | strflocaltime("%d %b %Y"))" else "" end)\(if .got then ", \(.got | count("download"; "downloads"))" else "" end) | href=https://github.com/\(.repo)/releases/latest" else empty end)
       elif .missing then "\(.repo) was not found. A private repository needs an access token"
-      else "\(.repo): no answer now" end)' 2>/dev/null ||
+      else "\(.repo): no answer now" end)' 2>/dev/null) ||
   say 'Stars ?' 'GitHub sent an answer this plugin does not understand'
+printf '%s\n%s\n' "$asked" "$shown" > "$keep" 2>/dev/null
+printf '%s\n' "$shown"
 exit 0
