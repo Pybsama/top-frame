@@ -6149,7 +6149,11 @@ fn hover_held(reveal_as: &str, on_chevron: bool) -> bool {
 pub fn chevron_opens_panel(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
     let cfg = st.effective_cfg().hide.clone();
-    cfg.reveal_as == "panel" && hide::mode() == hide::Mode::Hidden && !moments::alone() && !hide::hides_nothing(&hide_rules(&st, &cfg))
+    cfg.reveal_as == "panel"
+        && cfg.enabled
+        && hide::mode() == hide::Mode::Hidden
+        && !moments::alone()
+        && !hide::hides_nothing(&hide_rules(&st, &cfg))
 }
 
 /// A single click on the chevron. With `hide.reveal_as` "panel" the hidden icons show in a small bar
