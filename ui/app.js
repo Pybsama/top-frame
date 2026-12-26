@@ -12,7 +12,7 @@
   try { delete window.__INITIAL_STATE__; } catch (_) { window.__INITIAL_STATE__ = null; }
   /** Off macOS there is no Mac and no Finder: the same sentence speaks of the computer. */
   const plainText = (t) => (typeof t === "string" && /Mac\b|Finder/.test(t) && portable()
-    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder") : t);
+    ? t.replace(/\b(the|this|your|a|a closed) Mac\b/gi, "$1 computer").replace("Show in Finder", "Show in folder").replace("Sleep Mac", "Sleep computer") : t);
   const plainTree = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, t = plainText(n.data); if (t !== n.data) n.data = t; } };
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -3045,7 +3045,7 @@
     chg.append(cRow, cMsg);
 
     const power = card("Power", "power"), pRow = el("div", "pill");
-    pRow.append(macOnly(btn("Sleep display", () => call("power_action", { action: "display" }).then(failToast))), macOnly(btn("Sleep Mac", async () => { if (!(await window.TopFrameDialogs.confirm("Sleep the Mac now? Downloads, calls and any running job stop until you wake it.", { title: "Sleep the Mac?", confirmLabel: "Sleep", danger: true }))) return; failToast(await call("power_action", { action: "sleep" })); })), btn("Lock screen", () => call("power_action", { action: "lock" }).then(failToast)));
+    pRow.append(macOnly(btn("Sleep display", () => call("power_action", { action: "display" }).then(failToast))), btn("Sleep Mac", async () => { if (!(await window.TopFrameDialogs.confirm(plainText("Sleep the Mac now? Downloads, calls and any running job stop until you wake it."), { title: plainText("Sleep the Mac?"), confirmLabel: "Sleep", danger: true }))) return; failToast(await call("power_action", { action: "sleep" })); }), btn("Lock screen", () => call("power_action", { action: "lock" }).then(failToast)));
     const lpRow = macOnly(el("div", "pill"));
     lpRow.append(el("span", "sub", "Low Power Mode for"), ...[[30, "30 min"], [60, "1 h"], [120, "2 h"]].map(([m, label]) => btn(label, async () => { const r = await call("low_power_timer", { minutes: m }); toast(done(r) ? `Low Power Mode for ${label}` : errText(r), !done(r)); }, "mini")), btn("Cancel timer", async () => { const r = await call("low_power_timer", {}); toast(done(r) ? "Low Power timer cancelled" : errText(r), !done(r)); }, "mini"));
     power.append(pRow, lpRow);
@@ -5171,7 +5171,7 @@
     const avRow = (title, sub, key, reader) => (plat[reader] === false ? null : row(title, sub, onoff(S.awake, key)));
     const A = S.awake, list = (get, setv, ph) => text(() => (get() || []).join(", "), (v) => setv(v.split(",")), ph);
     const num = (title, sub, key, max, suffix) => row(title, sub, amount(A, key, 0, max, suffix));
-    const SLEEPS = portable() ? [] : [["display", "Sleep the display"], ["sleep", "Sleep the Mac"]];
+    const SLEEPS = [...(portable() ? [] : [["display", "Sleep the display"]]), ["sleep", "Sleep the Mac"]]; // `el` says "computer" off macOS
     const lidToggle = (agents) => {
       const i = checkbox("sw", agents ? A.agent_lid : A.lid);
       i.addEventListener("change", async () => {

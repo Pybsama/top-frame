@@ -23,6 +23,7 @@ your machine" until you have run it.
 | Notifications | yes (`osascript`) | yes (a toast, sent through PowerShell) | yes (`notify-send`, from libnotify) |
 | Copy buttons | yes | yes (`clip`) | yes, with `wl-copy`, `xclip` or `xsel` installed |
 | Keep awake | yes (`caffeinate`) | yes (`SetThreadExecutionState`) | yes (`systemd-inhibit`, needs systemd; with "keep the display on" and GNOME, `gnome-session-inhibit` instead, which also stops the screensaver) |
+| Sleep and lock: the dashboard buttons, and sleep when a session or the agents are done | yes; the display alone can be put to sleep too | yes (`SetSuspendState`, `LockWorkStation`) | yes with systemd and logind (`systemctl suspend`, `loginctl lock-session`) |
 | Ping and DNS probes | yes | yes (ICMP, with TCP 443 fallback) | yes (ICMP, with TCP 443 fallback) |
 | Keep-awake triggers: a running app, an AI agent at work | yes | yes; an agent counts as working by its processor use only, because Windows does not say when a console got output | yes (`/proc`, and the time of the last terminal output) |
 | Keep-awake trigger: external display | yes | yes (`QueryDisplayConfig`) | yes (`/sys/class/drm`) |

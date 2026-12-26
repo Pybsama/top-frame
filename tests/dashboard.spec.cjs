@@ -2474,6 +2474,21 @@ test("Windows and Linux leave out what needs macOS and use Ctrl", async ({ page 
   for (const c of ["top_net", "net_mon", "now_playing", "dns_info", "sys_toggles", "charge_get", "lid_status"]) expect(await page.evaluate((n) => window.__cmds.includes(n), c), c).toBe(false);
 });
 
+test("Linux offers sleep, but not for the display alone", async ({ page }) => {
+  await onLinux(page);
+  await page.goto("/index.html#mock-tools");
+  const power = page.locator("#p-tools .card").filter({ has: page.locator(".ct", { hasText: /^Power$/ }) });
+  await expect(power.getByRole("button", { name: "Sleep computer" })).toBeVisible();
+  await expect(power.getByRole("button", { name: "Sleep display" })).toBeHidden();
+  await power.getByRole("button", { name: "Sleep computer" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sleep the computer now?");
+  await page.goto("/index.html#mock-settings");
+  await page.reload();
+  await page.getByRole("searchbox").fill("timed session ends");
+  const ends = page.locator(".set", { hasText: "When a timed session ends" }).locator("select");
+  await expect(ends.locator("option")).toHaveText(["Do nothing", "Sleep the computer"]);
+});
+
 for (const traffic of [true, false]) test(`Linux ${traffic ? "with" : "without"} a traffic reading ${traffic ? "lists" : "leaves out"} the apps on the network`, async ({ page }) => {
   await page.addInitScript((traffic) => { window.__traffic = traffic; }, traffic);
   await answers(page, () => {
