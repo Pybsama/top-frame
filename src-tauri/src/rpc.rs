@@ -243,7 +243,7 @@ async fn handle(app: AppHandle, stream: Stream, token: Option<String>) -> io::Re
         } else {
             match serde_json::from_str::<Value>(&line) {
                 Ok(req) if !current_protocol(&req) => json!({ "err": VERSION_MISMATCH }),
-                Ok(req) => match crate::app::dispatch(&app, req["cmd"].as_str().unwrap_or(""), req["args"].clone()).await {
+                Ok(req) => match { let c = req["cmd"].as_str().unwrap_or("").to_string(); crate::mark(&format!("> {c}")); let r = crate::app::dispatch(&app, &c, req["args"].clone()).await; crate::mark(&format!("< {c}")); r } {
                     Ok(v) => json!({ "ok": v }),
                     Err(e) => json!({ "err": e }),
                 },

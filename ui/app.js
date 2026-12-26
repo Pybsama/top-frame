@@ -6634,7 +6634,7 @@
   // paints nothing in a hidden window, so there is no frame to wait for: once the layout is ready, it shows.
   const showWindow = () => { void root.offsetHeight; native("popover_ready"); };
   const shown = () => {
-    if (shown.done) return; shown.done = true;
+    if (shown.done) return; shown.done = true; M('rendered');
     showWindow();
     // The Network tab's rows are built after the first paint, not on its first click. quiet: no request is sent.
     setTimeout(() => { if (lastDash && tab !== "net") renderNet(lastDash, true); }, 400);
@@ -6697,10 +6697,12 @@
     const fine = healthCheck(base), hot = healthCheck({ ...base, snap: { ...base.snap, cpu: 95, disk_used: 97 } });
     return fine.score === 100 && !fine.items.length && hot.items.length === 2 && hot.items[0].lv === "bad" && hot.score === 50;
   })(), "healthCheck");
+  const M = (w) => call(`MARK js ${w}: since navigation ${Math.round(performance.now())}`);
+  { const n = performance.getEntriesByType('navigation')[0] || {}; const rs = performance.getEntriesByType('resource').map((r) => r.name.split('/').pop() + ' ' + Math.round(r.startTime) + '-' + Math.round(r.responseEnd)).join(', '); M(`app.js end (origin ${Math.round(performance.timeOrigin)}, response ${Math.round(n.responseEnd)}; ${rs})`); }
   applyTheme(); applyMotion();
   if (VIEW === "settings") {
     // The settings window also stays hidden until its section is built (no blank window, nothing jumps in).
     buildSettings().finally(showWindow);
   }
-  else { buildPopover(); tick(); setInterval(tick, 1000); }
+  else { buildPopover(); M('built'); tick(); setInterval(tick, 1000); }
 })();
