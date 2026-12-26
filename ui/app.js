@@ -828,7 +828,7 @@
         <button id="tab-proc" role="tab" data-t="proc" aria-controls="p-proc" aria-selected="false" tabindex="-1">${icon("list")}Processes<kbd aria-hidden="true">⌘3</kbd></button>
         <button id="tab-tools" role="tab" data-t="tools" aria-controls="p-tools" aria-selected="false" tabindex="-1">${icon("sliders")}Tools<kbd aria-hidden="true">⌘4</kbd></button></nav>
       <main><div id="badnote" class="msg err" hidden></div><section id="p-ov" role="tabpanel" aria-labelledby="tab-ov" class="pane on"></section><section id="p-net" role="tabpanel" aria-labelledby="tab-net" class="pane"></section><section id="p-proc" role="tabpanel" aria-labelledby="tab-proc" class="pane"></section><section id="p-tools" role="tabpanel" aria-labelledby="tab-tools" class="pane"></section></main>
-      <footer class="ft"><button class="btn" id="b-set">${icon("gear")}Settings</button><button class="btn" id="b-pause"></button><span class="sp"></span><button class="btn" id="b-quit">${icon("power")}Quit</button></footer><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="toast" id="toast-alert" role="alert"></div></div>`;
+      <footer class="ft"><button class="btn" id="b-set">${icon("gear")}Settings</button><button class="btn" id="b-pause" title="Pause or resume monitoring"></button><span class="sp"></span><button class="btn" id="b-quit" title="Quit Top Frame">${icon("power")}Quit</button></footer><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="toast" id="toast-alert" role="alert"></div></div>`;
     $("#tabs").style.setProperty("--tabs", TABS.length);
     $$("#tabs button").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.t)));
     // Drag across the tab bar: the lens follows the pointer and settles on the tab under it when you
@@ -2764,6 +2764,8 @@
   let netHosts = "";
   /** The node for `name`, rebuilt only when `key` changes, and not while the pointer is held on it. */
   const keyed = (name, key, build) => { const k = netParts[name]; if (k && (k.key === key || held(k.node))) return k.node; const node = build(); netParts[name] = { key, node }; return node; };
+  // Hover text for the two readings on a ping card that are not plain words.
+  const PING_WORDS = { Jitter: "How much the ping time varies. Calls and games stutter when it is high.", "Packet loss": "The share of pings that got no reply" };
   function hostCard(t, i) {
     let c = netCards.get(i);
     if (!c) {
@@ -2779,7 +2781,11 @@
     c.sp.set(t.hist, 0, false, t.hist_times, "ms");
     const any = t.loss < 100, m = (v) => ms(any ? v : null);
     const kv = [["Average", m(t.avg)], ["Min / Max", `${m(t.min)} / ${m(t.max)}`], ["Jitter", m(t.jitter)], ["Packet loss", t.loss.toFixed(1) + "%"], t.via_tcp ? ["Measured by", "TCP 443 (ICMP blocked, e.g. by a VPN)"] : null];
-    swap(c.kv, kv.filter(Boolean).map((x) => x[1]).join(), () => [kvEl(kv)]);
+    swap(c.kv, kv.filter(Boolean).map((x) => x[1]).join(), () => {
+      const box = kvEl(kv);
+      [...box.children].forEach((x) => { const why = PING_WORDS[x.textContent]; if (why) x.title = why; });
+      return [box];
+    });
     return c;
   }
   let netExtra = null, netExtraAt = 0;
