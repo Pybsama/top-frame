@@ -37,6 +37,17 @@ fn tray_host() -> bool {
     true
 }
 
+/// Linux: traffic per program comes from `ss`.
+#[cfg(target_os = "linux")]
+fn app_traffic() -> bool {
+    crate::netapps::linux::ss().is_some()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn app_traffic() -> bool {
+    false
+}
+
 pub fn base() -> Capabilities {
     let host_name_style = match current() {
         Os::Windows => "computer_name",
@@ -66,5 +77,6 @@ pub fn base() -> Capabilities {
         fullscreen_trigger: cfg!(windows),
         // Linux: sysfs and bluetoothctl (see platform::bluetooth). Windows has no reader yet.
         bluetooth: cfg!(target_os = "linux"),
+        app_traffic: app_traffic(),
     }
 }

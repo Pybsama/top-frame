@@ -59,6 +59,10 @@
   /** On Windows and Linux, where `[data-mac]` parts are hidden: their commands are not asked either. */
   const portable = () => document.documentElement.classList.contains("portable");
   if (initialState.dash?.platform?.native === false) document.documentElement.classList.add("portable");
+  if (initialState.dash?.platform?.app_traffic) document.documentElement.classList.add("app-traffic");
+  /** Traffic per app: macOS, and Linux where `ss` is installed. */
+  const appTraffic = () => !portable() || document.documentElement.classList.contains("app-traffic");
+  const trafficOnly = (n) => { n.dataset.traffic = "1"; return n; };
   /** The shortcuts that do something here: those for menu bar icons need macOS (`register_hotkeys` in app.rs). */
   const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "find", "notifications"].includes(h.id)) : defs);
   const macOnly = (n) => { n.dataset.mac = "1"; return n; };
@@ -746,12 +750,13 @@
     if (id === "privacy") return p.os === "windows"; // Linux has no reading for the camera
     return !(MAC_READINGS.includes(id) || (p.bluetooth === false && ["bt", "btbatt"].includes(id)) || (p.sensors === false && ["temp", "fan"].includes(id)));
   };
-  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Network by app", "App bandwidth history", "Clipboard history", "Plugins"]);
+  const MAC_CARDS = new Set(["Charge limit", "Lid action", "Mac", "Now playing", "Starts at login", "Menu bar icons", "Speed test", "Clipboard history", "Plugins"]);
   const card = (title, ico, right) => {
     const c = tpl(`<section class="card"><div class="ch">${badge(ico)}<div class="ct"></div><div class="grow"></div><div class="cv" data-r="cv"></div></div></section>`);
     const ct = $(".ct", c); ct.textContent = title; ct.id = c._ctId = "card-t" + (++gid); ct.setAttribute("role", "heading"); ct.setAttribute("aria-level", "3"); c.setAttribute("role", "group"); c.setAttribute("aria-labelledby", ct.id); const r = refs(c); if (right != null) r.cv.textContent = right; c.cv = r.cv;
     // Cards that only exist on macOS: hidden on a portable build (see `.portable [data-mac]`).
     if (MAC_CARDS.has(title)) c.dataset.mac = "1";
+    if (title === "Network by app" || title === "App bandwidth history") c.dataset.traffic = "1";
     return c;
   };
   /** A card that starts hidden with one empty div as its body (filled by swap()). */
@@ -2579,7 +2584,7 @@
     tools.usage = { cv: du.cv, plan: el("div", "dplan"), bars: el("div", "ubars"), kv: el("div"), key: "", apps: el("div", "list"), akey: "" };
     const range = select([["1", "Today"], ["7", "7 days"], ["30", "30 days"]], () => pref("usage-range", "1"), (v) => { setPref("usage-range", v); tools.usage.akey = ""; if (lastDash) drawUsage(lastDash.snap); });
     range.setAttribute("aria-label", "Data usage time range");
-    const head = el("div", "pill"); range.style.flex = "none"; range.style.width = "auto"; head.append(macOnly(el("div", "sub grow", "Apps")), range); tools.usage.range = range; macOnly(tools.usage.apps);
+    const head = el("div", "pill"); range.style.flex = "none"; range.style.width = "auto"; head.append(trafficOnly(el("div", "sub grow", "Apps")), range); tools.usage.range = range; trafficOnly(tools.usage.apps);
     du.append(tools.usage.plan, tools.usage.bars, tools.usage.kv, head, tools.usage.apps); p.append(du);
     // Live per-app bandwidth (#290): the tray keeps a rolling nettop window, so a poll is a rate,
     // not a cumulative total. Sortable: tap a header to rank by total, download, upload or name.
@@ -2587,6 +2592,9 @@
     // Block button here.
     const na = card("Network by app", "activity", "");
     const naMsg = el("div", "sub", "Measuring…"), naList = el("div", "list"), naHead = el("div", "pill");
+    // What `ss` cannot see, said where the list is read.
+    const naLimits = el("div", "mut small", "Counts the TCP connections of your own programs. HTTP/3 and other users' traffic are not seen.");
+    naLimits.hidden = true;
     let naSort = "bps", naLast = null;
     const naCols = { bps: "Total", rx_bps: "Download", tx_bps: "Upload", name: "App" };
     const naBtns = Object.entries(naCols).map(([k, label]) =>
@@ -2594,6 +2602,7 @@
     naHead.append(...naBtns);
     function drawByApp() {
       const r = naLast; if (!r) return;
+      naLimits.hidden = lastDash?.platform?.os !== "linux";
       set(na.cv, r.top ? clean(r.top.name) : "");
       set(naMsg, [r.span_s ? `Over the last ${r.span_s.toFixed(0)} s.` : "Warming up — a rate needs a second reading.", r.monitor_only ? "Monitor only: Top Frame measures per-app traffic but cannot block an app's network." : ""].filter(Boolean).join(" "));
       const rows = (r.apps || []).slice().sort((a, b) => (naSort === "name" ? a.name.localeCompare(b.name) : b[naSort] - a[naSort]));
@@ -2603,7 +2612,7 @@
     }
     const naTimer = setInterval(async () => {
       if (!na.isConnected) return clearInterval(naTimer);
-      if (tab !== "net" || window.__hidden || portable()) return;
+      if (tab !== "net" || window.__hidden || !appTraffic()) return;
       const r = await call("net_mon");
       if (ok(r)) { naLast = r; drawByApp(); } else say(naMsg, r);
       drawHist();
@@ -2642,9 +2651,10 @@
       }));
       ahList.replaceChildren(...apps.slice(0, 8).map((a) => liRow(clean(a.name), `↓ ${size(a.received)} · ↑ ${size(a.sent)}`)));
     }
-    ah.append(ahHead, ahMsg, ahKv, ahBars, ahList, el("div", "mut small", "One sample a minute, taken only while the network monitor is reporting. A minute with no traffic is left out, and anything past the top 8 apps that minute is grouped as other. An app nettop could not name is grouped as unknown."));
+    ah.append(ahHead, ahMsg, ahKv, ahBars, ahList, el("div", "mut small", "One sample a minute, taken only while the network monitor is reporting. A minute with no traffic is left out, and anything past the top 8 apps that minute is grouped as other. A program that could not be named is grouped as unknown."));
+    na.append(naLimits);
     p.append(ah);
-    tools.netOpen = () => { if (portable()) return; drawHist(); call("net_mon").then((r) => { if (ok(r)) { naLast = r; drawByApp(); } }); };
+    tools.netOpen = () => { if (!appTraffic()) return; drawHist(); call("net_mon").then((r) => { if (ok(r)) { naLast = r; drawByApp(); } }); };
     naBtns[0].classList.add("primary");
     $("#dns-go").addEventListener("click", () => applyDns("dns_set", { preset: $("#dns-sel").value }));
     $("#dns-go2").addEventListener("click", () => applyDns("dns_set_custom", { servers: $("#dns-custom").value }));
@@ -3745,6 +3755,7 @@
     if (!!plat && !plat.native && !hintsDone) {
       hintsDone = true;
       document.documentElement.classList.add("portable");
+      document.documentElement.classList.toggle("app-traffic", plat.app_traffic === true);
       plainTree(document.body);
       $$("#tabs kbd").forEach((k) => (k.textContent = keyHint(k.textContent)));
       $$("[title*='⌘']").forEach((n) => (n.title = keyHint(n.title)));
@@ -3752,8 +3763,8 @@
     const host = $("#p-ov"); if (!host) return;
     const existing = $("#platform-note");
     if (!plat || plat.native) { existing?.remove(); return; }
-    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false };
-    const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins", "per-app network traffic"];
+    const flags = { "system stats": plat.system_stats, sensors: plat.sensors, battery: plat.battery, "Wi-Fi": plat.wifi, "hide icons": plat.icon_hiding, "keep awake": plat.keep_awake, "call and audio triggers": plat.call_audio_triggers, "the full-screen trigger": plat.fullscreen_trigger !== false, "charge limit": plat.charge_limit, "lid action": plat.lid_action, "Bluetooth devices": plat.bluetooth !== false, "per-app network traffic": !!plat.app_traffic };
+    const missing = [...Object.keys(flags).filter((k) => !flags[k]), "plugins"];
     if (tools.sec) set(tools.sec.bar.firstChild, "This computer");
     const tray = plat.tray_hosting === false ? "No tray icon: this desktop has no tray host. On GNOME, install the AppIndicator and KStatusNotifierItem Support extension, then log in again." : "";
     const text = [missing.length ? "Not available yet: " + missing.join(", ") + "." : "", tray].filter(Boolean).join(" ");
@@ -4770,8 +4781,8 @@
         row("Show public IP", "Asks api.ipify.org every 10 minutes (off by default)", onoff(S, "public_ip")),
         row("Name remote addresses", "Asks your DNS server for the names, so it sees which addresses your apps use", onoff(S, "ptr_lookups"))),
       group("Data use",
-        macOnly(row("Data usage per app", "Read every 5 s while traffic flows. Very short connections count as Other", onoff(S, "net_apps"))),
-        macOnly(row("Per-app bandwidth history", "Keeps 7 days, one sample a minute while the Network tab is open", onoff(S, "net_apps_history"))),
+        trafficOnly(row("Data usage per app", "Read every 5 s while traffic flows. Very short connections count as Other", onoff(S, "net_apps"))),
+        trafficOnly(row("Per-app bandwidth history", "Keeps 7 days, one sample a minute while the Network tab is open", onoff(S, "net_apps_history"))),
         row("Metered Wi-Fi", "Network names, comma separated. On these, monitoring slows down, and updates and scheduled speed tests wait", text(() => (S.metered_wifi || []).join(", "), (v) => (S.metered_wifi = v.split(",").map((x) => x.trim()).filter(Boolean)), "iPhone, Hotel Wi-Fi"))),
       group("Data plan",
         row("Data per month", "0 = no plan. Shown under Network › Data usage, with a notice at 80% and at the limit if alerts are on", plan),
@@ -6515,6 +6526,7 @@
     }, 20000);
     // Windows and Linux: sections and rows that need macOS are left out.
     document.documentElement.classList.toggle("portable", ctxData.platform?.native === false);
+    document.documentElement.classList.toggle("app-traffic", ctxData.platform?.app_traffic === true);
     ctxData.hotkeys = usableKeys(ctxData.hotkeys);
     const sections = SECTIONS.filter(([id]) => !portable() || !["hide", "lid", "schedule", "plugins", "powerbank"].includes(id));
 
@@ -6576,7 +6588,7 @@
           const head = $("h2", g), whole = !!head && hit(head.textContent);
           let any = whole;
           $$(".set", g).forEach((rw) => {
-            const m = !(portable() && rw.closest("[data-mac]")) && (whole || hit((head ? head.textContent + " " : "") + spacedText(rw)));
+            const m = !(portable() && rw.closest("[data-mac]")) && !(!appTraffic() && rw.closest("[data-traffic]")) && (whole || hit((head ? head.textContent + " " : "") + spacedText(rw)));
             rw.hidden = !m; any = any || m;
             if (m && hit($(".t > span", rw)?.textContent || "")) named = true;
           });

@@ -900,7 +900,7 @@ body.lights-on .app, body.lights-on .shell { padding-top: 58px; }
 .also > .perm-hint { padding-bottom: 10px; } /* the last thing in its card */
 
 /* A portable build hides the controls that need macOS (see platformNote in app.js). */
-.portable [data-mac] { display: none !important; }
+.portable [data-mac], .portable:not(.app-traffic) [data-traffic] { display: none !important; }
 
 /* Settings › Battery: the charge as one big number with a fill bar. */
 .battb { display: grid; gap: 10px; padding: 6px 2px 2px; }

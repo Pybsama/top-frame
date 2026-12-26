@@ -88,7 +88,12 @@ fn snapshot() -> Option<Vec<Proc>> {
         let procs = parse(&text);
         (!procs.is_empty()).then_some(procs)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        // An empty reading is a real one here: every connection of this account was closed.
+        Some(crate::netapps::process_totals()?.into_iter().map(|(pid, name, rx, tx)| Proc { pid, name, rx, tx }).collect())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         None
     }

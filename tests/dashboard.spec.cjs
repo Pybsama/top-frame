@@ -2516,6 +2516,31 @@ test("Windows and Linux leave out what needs macOS and use Ctrl", async ({ page 
   for (const c of ["top_net", "net_mon", "now_playing", "dns_info", "sys_toggles", "charge_get", "lid_status"]) expect(await page.evaluate((n) => window.__cmds.includes(n), c), c).toBe(false);
 });
 
+for (const traffic of [true, false]) test(`Linux ${traffic ? "with" : "without"} a traffic reading ${traffic ? "lists" : "leaves out"} the apps on the network`, async ({ page }) => {
+  await page.addInitScript((traffic) => { window.__traffic = traffic; }, traffic);
+  await answers(page, () => {
+    const platform = { native: false, os: "linux", system_stats: true, battery: true, wifi: true, app_traffic: window.__traffic, icon_hiding: false, keep_awake: true, call_audio_triggers: false, charge_limit: false, lid_action: false };
+    window.__own = {}; for (const c of ["dash", "ctx"]) window.__own[c] = async (args, next) => { const d = await next(); return d && typeof d === "object" ? { ...d, platform } : d; };
+  });
+  await page.goto("/index.html#mock");
+  await expect(page.locator("#platform-note")).toContainText("Not available yet");
+  if (traffic) await expect(page.locator("#platform-note")).not.toContainText("per-app network traffic");
+  else await expect(page.locator("#platform-note")).toContainText("per-app network traffic");
+  await page.getByRole("tab", { name: "Network" }).click();
+  const byApp = page.locator("#p-net .card").filter({ has: page.locator(".ct", { hasText: "Network by app" }) });
+  if (traffic) {
+    await expect(byApp).toBeVisible();
+    await expect(byApp).toContainText("HTTP/3");
+  } else await expect(byApp).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__cmds.includes("net_mon"))).toBe(traffic);
+  await page.goto("/index.html#mock-settings");
+  await page.reload();
+  await page.getByRole("searchbox").fill("per app");
+  const row = page.locator(".set", { hasText: "Data usage per app" });
+  if (traffic) await expect(row).toBeVisible();
+  else await expect(row).toBeHidden();
+});
+
 for (const os of ["windows", "linux"]) test(`the Wi-Fi card on ${os} shows the reading and never speaks of macOS`, async ({ page }) => {
   await page.addInitScript((os) => { window.__os = os; }, os);
   await answers(page, () => {

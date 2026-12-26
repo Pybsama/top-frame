@@ -18,6 +18,9 @@ features of its own.**
   off unless you pick it, and the menu is opened the same way as from the list (Accessibility).
 - **Domain expiry and Electricity price:** days until your domain names need renewing, and the hourly market price of power in Germany
   or Austria with the cheapest three hours.
+- **Linux: traffic per app.** The Network tab lists what each program is moving, keeps the optional 7-day history, and
+  Data usage shows today's top apps. It needs `ss` (iproute2), which most distributions ship, and counts the TCP
+  connections of your own programs: HTTP/3 and other users' traffic show as Other.
 
 ### Changed
 

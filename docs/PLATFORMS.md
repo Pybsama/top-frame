@@ -32,7 +32,7 @@ your machine" until you have run it.
 | Bluetooth devices: keep-awake trigger and battery levels | yes | no; the trigger is not offered | yes: names from `bluetoothctl`, levels from `/sys/class/power_supply` for the devices that report one there |
 | Idle time (breaks reset after idle) | yes | yes (`GetLastInputInfo`) | yes where logind reports `IdleHint` (GNOME, KDE and most desktops); otherwise 0, so breaks need a manual reset |
 | Wi-Fi name, signal, channel, nearby networks | yes | yes (WLAN API; the name through WinRT). No access point address, link speed or generation: Windows gives those only to apps allowed under Location. No on/off switch | yes with `iw` or NetworkManager installed. Scanning and the on/off switch need NetworkManager (`nmcli`) |
-| Per-app network | yes | no | no |
+| Per-app network | yes | no (Windows gives the counters only to administrators) | yes with `ss` (iproute2): the TCP connections of your own programs. HTTP/3 and other users' traffic count as Other |
 | Temperatures and fans | yes | no (no hwmon-style reader yet) | yes, from `/sys/class/hwmon`; the card stays empty when the kernel exposes none |
 | Power rails and clocks | yes | no | no |
 | Hide and reveal menu bar icons | yes | not applicable | not applicable |
@@ -52,9 +52,10 @@ your machine" until you have run it.
   protocol there reports no clicks to Top Frame: a click opens the menu. Settings › Menu bar › Tray icon puts the CPU
   load, the memory in use or the battery level into the icon itself on both. Starting Top Frame again opens the dashboard on both. Per-module tray items, folders and icon hiding are
   macOS features.
-- **Sensors, per-app network.** Power rails and clock speeds have no reader off macOS.
-  Linux reads fans and temperatures from `/sys/class/hwmon`; Windows has no sensor reader yet. The
-  per-app traffic table has no reader on these platforms yet. Those dashboard cards stay empty.
+- **Sensors, per-app network on Windows.** Power rails and clock speeds have no reader off macOS.
+  Linux reads fans and temperatures from `/sys/class/hwmon`; Windows has no sensor reader yet. Windows also
+  has no per-app traffic table: it counts bytes per connection only for administrators. The dashboard leaves
+  that out.
 - **Power control.** The charge limit, the lid action, scheduled power and the power helper are macOS only.
 - **Mac actions.** Dark mode, Finder toggles, Now Playing and Time Machine status are macOS only.
   The dashboard does not offer them on other platforms.
@@ -131,4 +132,4 @@ shows both.
 ## Helping
 
 Open an issue naming the feature and the platform. The next useful pieces are temperatures and fans on
-Windows, and per-app network traffic on both.
+Windows.
