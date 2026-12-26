@@ -1055,12 +1055,16 @@ fn run_panel(anchor: Option<[f64; 4]>, warm: bool) {
                 apply_material(&w, PANEL_RADIUS);
                 let w2 = w.clone();
                 w.on_window_event(move |e| {
-                    if let (WindowEvent::Focused(false), None) = (e, std::env::var_os("TOPFRAME_KEEP_OPEN")) {
+                    // Only one on screen: a bar that still waits for its click has no focus to lose.
+                    if let (WindowEvent::Focused(false), None, true) =
+                        (e, std::env::var_os("TOPFRAME_KEEP_OPEN"), w2.is_visible().unwrap_or(false))
+                    {
                         let _ = w2.close();
                     }
                 });
-                // A page that never draws (script error) leaves nothing behind. A warm one waits for its click first.
-                let patience = Duration::from_secs(3) + if warm { WARM_WAIT } else { Duration::ZERO };
+                // A page that never draws (script error) leaves nothing behind. It gets a while, because macOS can take
+                // seconds to draw an app's icon the first time; a warm one waits for its click first.
+                let patience = Duration::from_secs(8) + if warm { WARM_WAIT } else { Duration::ZERO };
                 later(&w, "bw-panel", patience, |w| {
                     if !w.is_visible().unwrap_or(false) {
                         let _ = w.close();
