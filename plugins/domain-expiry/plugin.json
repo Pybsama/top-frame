@@ -1,0 +1,28 @@
+{
+  "id": "domain-expiry",
+  "name": "Domain expiry",
+  "description": "Days until your domain names need renewing, with a warning under 30 days. No key needed.",
+  "entry": "domain-expiry.sh",
+  "refreshSeconds": 43200,
+  "timeoutSeconds": 15,
+  "environment": [
+    "DOMAINS"
+  ],
+  "plainSettings": [
+    "DOMAINS"
+  ],
+  "settingInfo": {
+    "DOMAINS": {
+      "label": "Domains",
+      "hint": "Up to five, for example example.com"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 3,
+  "ramMb": 11,
+  "icon": "lock",
+  "category": "developer"
+}

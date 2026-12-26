@@ -826,6 +826,30 @@ class NewPluginTests(PluginCase):
         kept = self.web("uv-pollen", {}, "https://air-quality-api.open-meteo.com", now=midnight + 13 * 3600, swap=swap, UV_LOCATION="Testville")
         self.assertEqual(kept[0], "UV 5 moderate", "one answer holds the day")
 
+    def test_domain_expiry(self):
+        def record(end):
+            return {"events": [{"eventAction": "expiration", "eventDate": end}],
+                    "entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", "Some | Registrar"]]]}]}
+        pages = {"/domain/later.com": record("2028-10-09T18:20:50Z"), "/domain/soon.com": record("2027-01-05T00:00:00Z"), "/domain/nodate.com": {"events": []}}
+        names = "later.com, HTTPS://www.soon.com/x, nodate.com, gone.com"
+        rows = self.web("domain-expiry", pages, "https://rdap.org", DOMAINS=names)
+        self.assertEqual(rows[:3], ["Domain 10d", "---", "soon.com: 10 days left, until 05 Jan 2027 · Some   Registrar | color=red"])
+        self.assertEqual(rows[4:6], ["nodate.com: the registry does not say when it expires", "gone.com: the registry does not know it. It may be free to register"])
+        Site.pages = {}
+        kept = self.run_plugin("domain-expiry", now=self.NOW, DOMAINS="soon.com", swap=[("https://rdap.org", "http://127.0.0.1:1")])
+        self.assertEqual(kept[2], "soon.com: 10 days left, until 05 Jan 2027 · Some   Registrar (no answer now) | color=red")
+        self.assertEqual(self.web("domain-expiry", {}, "https://rdap.org", DOMAINS="bad_name")[0], "Domain ?")
+
+    def test_electricity_price(self):
+        midnight = 1_798_243_200  # 26 December 2026, UTC
+        prices = [100] * 48
+        prices[12], prices[20:23], prices[30:33] = 80, [40, 50, 60], [10, 10, 10]
+        data = {"data": [{"start_timestamp": (midnight + h * 3600) * 1000, "marketprice": p} for h, p in enumerate(prices)]}
+        rows = self.web("electricity-price", {"/v1/marketdata": data}, "https://$host", now=midnight + 12 * 3600 + 60, POWER_ZONE="de")
+        self.assertEqual(rows[:4], ["8.0 ct/kWh", "---", "Now: 8.0 ct/kWh, until 13:00", "Cheapest 3 hours: 06:00 to 09:00 tomorrow, 1.0 ct"])
+        self.assertIn("Tomorrow: 1.0 to 10.0 ct", rows)
+        self.assertEqual(self.run_plugin("electricity-price", POWER_ZONE="FR")[0], "Power ?")
+
     def test_earthquakes(self):
         quake = {"features": [{"properties": {"mag": 6.04, "place": "Somewhere | odd", "time": (self.NOW - 7200) * 1000, "tsunami": 1,
                                               "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us1"}},

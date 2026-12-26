@@ -16,6 +16,8 @@ features of its own.**
   the menu bar stays as it is, and a small bar under the chevron shows the hidden icons. A click opens that icon's menu,
   a right click its right-click menu, and Always Hidden icons sit apart. Arrows and Return work, Escape closes it. It is
   off unless you pick it, and the menu is opened the same way as from the list (Accessibility).
+- **Domain expiry and Electricity price:** days until your domain names need renewing, and the hourly market price of power in Germany
+  or Austria with the cheapest three hours.
 
 ### Changed
 

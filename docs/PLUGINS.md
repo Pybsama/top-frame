@@ -10,7 +10,7 @@ need macOS.
 
 ## The store
 
-**Settings › Plugins** lists the 44 plugins that ship with Top Frame. Click **Install**, fill in the
+**Settings › Plugins** lists the 46 plugins that ship with Top Frame. Click **Install**, fill in the
 settings if it has any, and switch it on. It starts switched off.
 
 Each one is checked before a release: the manifest is valid, it runs inside the sandbox, its output can
@@ -47,6 +47,7 @@ Frame's own memory.
 | macOS update * | A newer macOS, and whether Apple still repairs yours |
 | Firewall, System protection | Whether macOS's protections are on |
 | Certificate expiry * | Days left on the certificates of your servers |
+| Domain expiry * | Days until your domain names need renewing |
 | Pi-hole * | Blocked today |
 | **Data and more** | |
 | Stocks *, Crypto price * | Prices and today's change |
@@ -55,6 +56,7 @@ Frame's own memory.
 | Public holidays * | The next days off in your country or region |
 | UV index and pollen * | When to protect your skin, and pollen in Europe |
 | Earthquakes * | The latest ones around your city, or worldwide |
+| Electricity price * | The hourly market price in Germany or Austria |
 | Week number | The ISO week, and how much of the year is over |
 | Daylight *, Moon phase | Sunrise, sunset, the moon |
 | Backup age | Time since your last backup |

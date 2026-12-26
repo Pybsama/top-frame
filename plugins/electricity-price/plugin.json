@@ -1,0 +1,28 @@
+{
+  "id": "electricity-price",
+  "name": "Electricity price",
+  "description": "The hourly market price of power in Germany or Austria, and the cheapest three hours to come. No key needed.",
+  "entry": "electricity-price.sh",
+  "refreshSeconds": 900,
+  "timeoutSeconds": 12,
+  "environment": [
+    "POWER_ZONE"
+  ],
+  "plainSettings": [
+    "POWER_ZONE"
+  ],
+  "settingInfo": {
+    "POWER_ZONE": {
+      "label": "Country",
+      "hint": "DE for Germany, AT for Austria"
+    }
+  },
+  "permissions": {
+    "network": true
+  },
+  "render": "both",
+  "quality": 3,
+  "ramMb": 11,
+  "icon": "bolt",
+  "category": "data"
+}
