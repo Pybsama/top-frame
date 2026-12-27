@@ -963,7 +963,7 @@
     battery: ["charge limit", "stop charging at 80 85 90 95 percent", "smart charging", "battery health cycles", "calibration", "energy use by app"],
     awake: ["prevent sleep", "stop sleeping", "no sleep", "ai agents", "keep awake with the lid closed"],
     powerbank: ["power bank mode", "charge a phone"],
-    lid: ["close the lid", "closing the lid", "poweroff restart when the lid closes"],
+    lid: ["close the lid", "closing the lid", "poweroff restart when the lid closes", "arm every day at a time", "disarm every day at a time", "auto arm lid action daily"],
     schedule: ["scheduled poweroff", "restart at a set time", "sleep timer"],
     ping: ["ping hosts", "packet loss", "dns servers", "internet connection", "public ip address", "data usage cap", "metered wifi", "vpn location", "monthly data plan limit allowance hotspot tethering"],
     alerts: ["notifications", "quiet hours", "disk space", "low battery", "cpu temperature", "webhook", "automation rules", "weekly summary", "automatic modes", "switch to gaming work meeting mode automatically while an app runs"],
@@ -3750,8 +3750,9 @@
   function lidText(v) {
     if (!v.supported) return "This Mac has no lid.";
     if (v.pending_left != null) return `Lid closed: ${v.action} in ${v.pending_left} s. Open the lid to cancel.`;
-    if (!v.armed) return "Off. Closing the lid sleeps the Mac as usual." + ` Arm it and closing the lid will ${v.action} instead.` + (v.auto_arm ? " It arms itself again when Top Frame starts." : " Turn on \u201cArm again every time Top Frame starts\u201d to keep it on after a restart.");
-    return `Armed${v.armed_left != null ? ` for ${dur(v.armed_left)} more` : ""}: closing the lid will ${v.action}.` + (v.skip_next ? " The next close is skipped." : "") + (v.auto_arm ? " Arms itself every time Top Frame starts." : "");
+    const daily = (v.auto_at ? ` It arms itself every day at ${v.auto_at}.` : "") + (v.auto_off_at ? ` It disarms itself every day at ${v.auto_off_at}.` : "");
+    if (!v.armed) return "Off. Closing the lid sleeps the Mac as usual." + ` Arm it and closing the lid will ${v.action} instead.` + (v.auto_arm ? " It arms itself again when Top Frame starts." : " Turn on \u201cArm again every time Top Frame starts\u201d to keep it on after a restart.") + daily;
+    return `Armed${v.armed_left != null ? ` for ${dur(v.armed_left)} more` : ""}: closing the lid will ${v.action}.` + (v.skip_next ? " The next close is skipped." : "") + (v.auto_arm ? " Arms itself every time Top Frame starts." : "") + daily;
   }
   function lidButtons(v, act) {
     if (!v.supported) return [];
@@ -5351,6 +5352,22 @@
         row("Power source", null, choose([["any", "Always"], ["battery", "On battery only"], ["ac", "On the power adapter only"]], L, "when")),
         row("Ignore with an external display", "Closing the lid at a desk then keeps the Mac running", onoff(L, "ignore_external")),
         row("Arm again every time Top Frame starts", "Off: you arm it yourself each time. Needs the power helper.", onoff(L, "arm_at_launch"))),
+      group("Every day",
+        ...(() => {
+          const tm = (k) => {
+            const i = el("input"); i.type = "time"; i.value = hhmm(L[k] ?? 0); i._settingPath = settingPath(L, k);
+            i.addEventListener("change", () => { const [h, m] = i.value.split(":").map(Number); if (i.value && Number.isFinite(h)) { L[k] = h * 60 + (m || 0); save(); } });
+            return i;
+          };
+          const armOn = row("Arm every day", "Off by default. Arms itself at the time below, after which closing the lid runs the action. Needs the power helper.", onoff(L, "arm_at_time"));
+          const armAt = row("Arm at", "Local time. A time the Mac slept through is skipped, never armed late.", tm("arm_time"));
+          const offOn = row("Disarm every day", "Optional. For example in the morning, so closing the lid sleeps the Mac during the day.", onoff(L, "disarm_at_time"));
+          const offAt = row("Disarm at", "Local time. A time the Mac slept through disarms as soon as it wakes that day.", tm("disarm_time"));
+          gateRows([armAt])(!!L.arm_at_time); gateRows([offAt])(!!L.disarm_at_time);
+          armOn.querySelector("input").addEventListener("change", (e) => gateRows([armAt])(e.target.checked));
+          offOn.querySelector("input").addEventListener("change", (e) => gateRows([offAt])(e.target.checked));
+          return [armOn, armAt, offOn, offAt];
+        })()),
       adv(group("Hook script",
         note("Runs a script of yours right before the action, for example to save work or send a message. It runs as you, never as administrator, with no arguments; it gets TOPFRAME_LID_ACTION (and LIDKILL_MODE) and is stopped at the time limit. The action follows either way. It must belong to you and other users must not be able to change it. Not run in a dry run. Off unless you switch it on."),
         row("Run a script before the action", null, onoff(L, "hook_enabled")),

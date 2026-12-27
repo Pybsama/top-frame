@@ -13,7 +13,7 @@ use crate::{
     settings::{AwakeSettings, HideSettings, LidSettings, ScheduleSettings, Settings},
     stats, switches, system, timeline, timemachine, tools, ui, vpn, weather, webhook, when, wifi,
 };
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -1023,6 +1023,10 @@ struct LidRt {
     preview: bool,
     /// The Lid Page window's process.
     page: Option<std::process::Child>,
+    /// Date of the daily arm time last handled, so it arms at most once a day.
+    arm_day: Option<chrono::NaiveDate>,
+    /// Date of the daily disarm time last handled.
+    disarm_day: Option<chrono::NaiveDate>,
 }
 
 fn lid_action_name(action: &str) -> &'static str {
@@ -1350,8 +1354,22 @@ fn lid_report(st: &AppState) -> String {
         v.skip_next,
     );
     t += &format!(
-        "action: {}  delay: {} s  when: {}  ignore external: {}  cancel on open: {}  notify: {} (sound {})  dry run: {}  hook: {}  lid page: {} ({} s)\n\nlog (newest first):\n",
-        cfg.action, cfg.delay_s, cfg.when, cfg.ignore_external, cfg.cancel_on_open, cfg.notify, cfg.sound, cfg.dry_run, cfg.hook_enabled, cfg.page_enabled, cfg.page_secs
+        "action: {}  delay: {} s  when: {}  ignore external: {}  cancel on open: {}  notify: {} (sound {})  dry run: {}  hook: {}  lid page: {} ({} s)\ndaily: arm {} at {}  disarm {} at {}\n\nlog (newest first):\n",
+        cfg.action,
+        cfg.delay_s,
+        cfg.when,
+        cfg.ignore_external,
+        cfg.cancel_on_open,
+        cfg.notify,
+        cfg.sound,
+        cfg.dry_run,
+        cfg.hook_enabled,
+        cfg.page_enabled,
+        cfg.page_secs,
+        cfg.arm_at_time,
+        schedule::clock(cfg.arm_time),
+        cfg.disarm_at_time,
+        schedule::clock(cfg.disarm_time)
     );
     for l in v.log {
         t += &l;
@@ -1457,12 +1475,115 @@ fn lid_cancel(app: &AppHandle) {
     sync_lid_menu(&st, true);
 }
 
-/// Once per sampler tick: the arm timer and the menu countdown.
+/// Minutes after midnight of a local wall-clock time.
+fn day_minute(now: DateTime<Local>) -> u32 {
+    now.hour() * 60 + now.minute()
+}
+
+/// Today's arm time when `now` is within the same grace scheduled power allows after it. A time
+/// that went by while the Mac slept or Top Frame was closed is skipped, never armed late.
+fn lid_arm_occurrence(cfg: &LidSettings, now: DateTime<Local>) -> Option<DateTime<Local>> {
+    if !cfg.arm_at_time {
+        return None;
+    }
+    let occ = schedule::at(now.date_naive(), cfg.arm_time)?;
+    (now >= occ && now <= occ + chrono::Duration::seconds(schedule::GRACE_S)).then_some(occ)
+}
+
+/// The daily disarm time that has come by `now`, on its date. A disarm slept through still
+/// holds later that day (the safe direction). With an overnight pair (arm 22:00, disarm 07:00)
+/// the evening arm window ends the morning's disarm, so arming again that evening keeps it.
+/// `None` without a daily disarm time.
+fn lid_disarm_due(cfg: &LidSettings, now: DateTime<Local>) -> Option<chrono::NaiveDate> {
+    if !cfg.disarm_at_time {
+        return None;
+    }
+    let (today, m) = (now.date_naive(), day_minute(now));
+    let overnight = cfg.arm_at_time && cfg.arm_time > cfg.disarm_time;
+    (m >= cfg.disarm_time && !(overnight && m >= cfg.arm_time)).then_some(today)
+}
+
+/// The next daily arm or disarm time after `now`, so the sampler wakes when it is due.
+fn lid_daily_next(cfg: &LidSettings, now: DateTime<Local>) -> Option<DateTime<Local>> {
+    let arm = cfg.arm_at_time.then(|| schedule::next(now, cfg.arm_time, "daily")).flatten();
+    let disarm = cfg.disarm_at_time.then(|| schedule::next(now, cfg.disarm_time, "daily")).flatten();
+    match (arm, disarm) {
+        (Some(a), Some(d)) => Some(a.min(d)),
+        (a, d) => a.or(d),
+    }
+}
+
+/// Once per sampler tick: arm or disarm at the daily times, once each a day. Arming needs the
+/// power helper and never asks for a password: without it the time is logged and left alone.
+fn lid_daily_tick(app: &AppHandle, st: &AppState) {
+    let cfg = lock(&st.cfg).lid.clone();
+    let now = Local::now();
+    let today = now.date_naive();
+    if cfg.arm_at_time {
+        let at = schedule::clock(cfg.arm_time);
+        // One lock decides: the sampler tick and the lid thread must not arm twice.
+        let step = {
+            let mut rt = lock(&st.lid);
+            if schedule::at(today, cfg.arm_time).is_some_and(|o| o <= now) && rt.arm_day != Some(today) {
+                rt.arm_day = Some(today);
+                Some((lid_arm_occurrence(&cfg, now).is_some(), rt.armed))
+            } else {
+                None
+            }
+        };
+        match step {
+            Some((true, false)) if lid::has_lid() => {
+                if !tools::helper_installed() {
+                    lid_log(st, format!("not armed at the daily time {at}: the power helper is not installed"));
+                    alerts::notify(
+                        "Lid action not armed",
+                        &format!(
+                            "The daily arm time ({at}) came, but the power helper is not installed. Install it in Settings › Lid action."
+                        ),
+                    );
+                } else {
+                    match lid_arm(app, None) {
+                        Ok(()) => {
+                            lid_log(st, format!("daily arm time {at}"));
+                            alerts::notify(
+                                "Lid action armed",
+                                &format!(
+                                    "The daily arm time ({at}) came. Closing the lid will {}. Disarm it from the menu bar.",
+                                    lid_action_name(&cfg.action)
+                                ),
+                            );
+                        }
+                        Err(e) => lid_log(st, format!("not armed at the daily time {at}: {e}")),
+                    }
+                }
+            }
+            // Armed already, or no lid: nothing to do. Past the grace it was not armed at all.
+            Some((false, false)) => lid_log(st, format!("{at} missed (the Mac was asleep or Top Frame was closed); not arming late")),
+            _ => {}
+        }
+    }
+    if let Some(day) = lid_disarm_due(&cfg, now) {
+        let due = {
+            let mut rt = lock(&st.lid);
+            if rt.disarm_day == Some(day) {
+                return;
+            }
+            rt.disarm_day = Some(day);
+            rt.armed
+        };
+        if due {
+            lid_disarm(app, &format!("the daily disarm time {}", schedule::clock(cfg.disarm_time)));
+        }
+    }
+}
+
+/// Once per sampler tick: the arm timer, the daily times and the menu countdown.
 fn lid_tick(app: &AppHandle, st: &AppState) {
     if lock(&st.lid).until.is_some_and(|u| Instant::now() >= u) {
         lid_disarm(app, "the arm timer ended");
         alerts::notify("Lid action disarmed", "The arm timer ended. Closing the lid sleeps the Mac as usual.");
     }
+    lid_daily_tick(app, st);
     sync_lid_menu(st, false);
 }
 
@@ -1478,14 +1599,25 @@ struct LidView {
     action: &'static str,
     /// Arms itself at every launch when the helper is installed.
     auto_arm: bool,
+    /// Arms itself every day at this local time ("HH:MM") when the helper is installed.
+    auto_at: Option<String>,
+    /// Disarms itself every day at this local time ("HH:MM").
+    auto_off_at: Option<String>,
     log: Vec<String>,
 }
 
 fn lid_view(st: &AppState) -> LidView {
     // The settings first and on their own: other code locks `lid` while it holds `cfg`.
-    let (action, at_launch) = {
+    let (action, at_launch, arm_daily, arm_time, disarm_daily, disarm_time) = {
         let cfg = lock(&st.cfg);
-        (lid_action_name(&cfg.lid.action), cfg.lid.arm_at_launch)
+        (
+            lid_action_name(&cfg.lid.action),
+            cfg.lid.arm_at_launch,
+            cfg.lid.arm_at_time,
+            cfg.lid.arm_time,
+            cfg.lid.disarm_at_time,
+            cfg.lid.disarm_time,
+        )
     };
     let helper = tools::helper_status().installed;
     let rt = lock(&st.lid);
@@ -1498,6 +1630,8 @@ fn lid_view(st: &AppState) -> LidView {
         skip_next: rt.skip_next,
         action,
         auto_arm: at_launch && helper,
+        auto_at: (arm_daily && helper).then(|| schedule::clock(arm_time)),
+        auto_off_at: disarm_daily.then(|| schedule::clock(disarm_time)),
         log: rt.log.iter().rev().cloned().collect(),
     }
 }
@@ -4040,6 +4174,8 @@ fn spawn_sampler(app: AppHandle) {
                     let wait = (t - now).num_seconds() - i64::from(cfg.schedule.warn_s);
                     tick.min(wait.max(0) as u64 + 1)
                 });
+                // And when a daily lid arm or disarm time is due.
+                let tick = lid_daily_next(&cfg.lid, now).map_or(tick, |t| tick.min((t - now).num_seconds().max(0) as u64 + 1));
                 // Ticks can be a minute apart: a layout that has to change does not wait for the next one.
                 let tick = if !dark && !cfg.paused && lock(&st.when).undecided() { tick.min(when::SETTLE.as_secs()) } else { tick };
                 thread::park_timeout(Duration::from_secs(tick));
@@ -6600,6 +6736,32 @@ fn apply_settings(app: &AppHandle, st: &AppState, settings: Settings) -> Result<
     }
     if old.schedule != new.schedule {
         schedule_settings_changed(st, &old.schedule, &new.schedule);
+    }
+    if old.lid.arm_at_time != new.lid.arm_at_time
+        || old.lid.arm_time != new.lid.arm_time
+        || old.lid.disarm_at_time != new.lid.disarm_at_time
+        || old.lid.disarm_time != new.lid.disarm_time
+    {
+        // A new time may still come today: start the once-a-day bookkeeping over.
+        {
+            let mut rt = lock(&st.lid);
+            rt.arm_day = None;
+            rt.disarm_day = None;
+        }
+        if old.lid.arm_at_time != new.lid.arm_at_time || old.lid.arm_time != new.lid.arm_time {
+            if new.lid.arm_at_time {
+                lid_log(st, format!("arms every day at {}", schedule::clock(new.lid.arm_time)));
+            } else {
+                lid_log(st, "daily arm time off");
+            }
+        }
+        if old.lid.disarm_at_time != new.lid.disarm_at_time || old.lid.disarm_time != new.lid.disarm_time {
+            if new.lid.disarm_at_time {
+                lid_log(st, format!("disarms every day at {}", schedule::clock(new.lid.disarm_time)));
+            } else {
+                lid_log(st, "daily disarm time off");
+            }
+        }
     }
     sync_lid_menu(st, false);
     sync_nosleep(app);
@@ -9769,6 +9931,41 @@ mod tests {
         assert_eq!(battery_text(100.0, None), "100%, cycles unknown");
         assert_eq!(battery_text(87.4, Some(312)), "87%, 312 cycles");
         assert_eq!(battery_text(50.0, Some(0)), "50%, 0 cycles");
+    }
+
+    #[test]
+    fn the_daily_arm_and_disarm_times_are_read_at_the_right_minute() {
+        use chrono::TimeZone;
+        let at = |h, m| Local.with_ymd_and_hms(2026, 12, 14, h, m, 0).unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let lid = LidSettings { arm_at_time: true, arm_time: 22 * 60, disarm_at_time: true, disarm_time: 7 * 60, ..Default::default() };
+        // The arm time is the minute itself, in the same 30 s grace as scheduled power; never late.
+        assert_eq!(lid_arm_occurrence(&lid, at(21, 59)), None);
+        assert_eq!(lid_arm_occurrence(&lid, at(22, 0)), Some(at(22, 0)));
+        assert_eq!(lid_arm_occurrence(&lid, at(22, 0) + chrono::Duration::seconds(30)), Some(at(22, 0)), "the grace still counts");
+        assert_eq!(lid_arm_occurrence(&lid, at(22, 1)), None, "a time slept through is not armed late");
+        // The disarm holds for the rest of the disarmed stretch: 07:00 until the 22:00 arm time.
+        assert_eq!(lid_disarm_due(&lid, at(6, 59)), None);
+        assert_eq!(lid_disarm_due(&lid, at(7, 0)), Some(day));
+        assert_eq!(lid_disarm_due(&lid, at(12, 0)), Some(day), "a disarm slept through still holds later that day");
+        assert_eq!(lid_disarm_due(&lid, at(22, 0)), None, "the evening arm time ends it, so arming again keeps it");
+        // Same-day pair: 08:00 arm, 23:00 disarm.
+        let lid = LidSettings { arm_at_time: true, arm_time: 8 * 60, disarm_at_time: true, disarm_time: 23 * 60, ..Default::default() };
+        assert_eq!(lid_disarm_due(&lid, at(7, 0)), None);
+        assert_eq!(lid_disarm_due(&lid, at(12, 0)), None);
+        assert_eq!(lid_disarm_due(&lid, at(23, 0)), Some(day));
+        // Arm only, disarm only.
+        let arm_only = LidSettings { arm_at_time: true, arm_time: 8 * 60, ..Default::default() };
+        assert_eq!(lid_arm_occurrence(&arm_only, at(8, 0)), Some(at(8, 0)));
+        assert_eq!(lid_disarm_due(&arm_only, at(23, 0)), None);
+        let off_only = LidSettings { disarm_at_time: true, disarm_time: 7 * 60, ..Default::default() };
+        assert_eq!((lid_disarm_due(&off_only, at(7, 0)), lid_disarm_due(&off_only, at(6, 59))), (Some(day), None));
+        assert_eq!(lid_arm_occurrence(&off_only, at(22, 0)), None);
+        // The next time to wake the sampler for: the nearer of the two, today or tomorrow.
+        let now = at(10, 0);
+        assert_eq!(lid_daily_next(&lid, now), Some(Local.with_ymd_and_hms(2026, 12, 14, 23, 0, 0).unwrap()));
+        assert_eq!(lid_daily_next(&arm_only, now), Some(Local.with_ymd_and_hms(2026, 12, 15, 8, 0, 0).unwrap()));
+        assert_eq!(lid_daily_next(&LidSettings::default(), now), None);
     }
 
     #[test]

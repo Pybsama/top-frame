@@ -277,6 +277,14 @@ pub struct LidSettings {
     /// Arm when Top Frame starts, once the power helper is installed. Off by default: shutting down
     /// when the lid closes is opt-in.
     pub arm_at_launch: bool,
+    /// Arm by itself every day at `arm_time`, once the power helper is installed. Off by default.
+    pub arm_at_time: bool,
+    /// Local time of day to arm, minutes after midnight (0-1439).
+    pub arm_time: u32,
+    /// Disarm by itself every day at `disarm_time` (for example in the morning). Off by default.
+    pub disarm_at_time: bool,
+    /// Local time of day to disarm, minutes after midnight (0-1439).
+    pub disarm_time: u32,
     /// Armed (until stopped) when Top Frame last ran: it arms again at launch, without a password
     /// once the power helper is installed. Kept by Top Frame, not edited by the settings page.
     pub armed: bool,
@@ -308,6 +316,10 @@ impl Default for LidSettings {
             notify: false,
             dry_run: false,
             arm_at_launch: false,
+            arm_at_time: false,
+            arm_time: 22 * 60,
+            disarm_at_time: false,
+            disarm_time: 7 * 60,
             armed: false,
             hook_enabled: false,
             hook: String::new(),
@@ -325,6 +337,8 @@ impl LidSettings {
     pub fn sanitize(&mut self) {
         one_of(&mut self.action, &LID_ACTIONS, "poweroff");
         self.delay_s = self.delay_s.min(60);
+        self.arm_time = self.arm_time.min(1439);
+        self.disarm_time = self.disarm_time.min(1439);
         one_of(&mut self.when, &LID_WHEN, "any");
         clip(&mut self.hook, 1024);
         self.hook_timeout_s = self.hook_timeout_s.clamp(1, 30);
@@ -2019,11 +2033,15 @@ mod tests {
             when: "solar".into(),
             hook_timeout_s: 0,
             page_secs: 1,
+            arm_time: 99_999,
+            disarm_time: 99_999,
             ..Default::default()
         };
         assert!(!s.lid.hook_enabled, "hooks are off by default");
+        assert!(!s.lid.arm_at_time && !s.lid.disarm_at_time, "daily times are off by default");
         s.sanitize();
         assert_eq!((s.lid.hook_timeout_s, s.lid.page_secs), (1, 5));
+        assert_eq!((s.lid.arm_time, s.lid.disarm_time), (1439, 1439));
         s.schedule =
             ScheduleSettings { at: 99_999, action: "explode".into(), repeat: "mondays".into(), warn_s: 5_000, ..Default::default() };
         s.sanitize();

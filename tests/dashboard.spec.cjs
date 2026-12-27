@@ -748,7 +748,7 @@ test("settings search understands everyday words and puts the section about them
   await page.goto("/index.html#mock-settings");
   const find = page.getByRole("searchbox", { name: "Search settings" }), first = page.locator(".search-sec").first();
   for (const [query, section] of [["start at login", "General"], ["bigger text", "Appearance"], ["Dark mode", "Appearance"], ["charge limit", "Battery"], ["stop charging at 80", "Battery"],
-    ["prevent sleep", "Keep awake"], ["caffeine", "Keep awake"], ["wifi", "Network"], ["disk space", "Alerts"], ["hotkey", "Shortcuts"], ["hide icons", "Hide icons"], ["shut down", "Lid action"]]) {
+    ["prevent sleep", "Keep awake"], ["caffeine", "Keep awake"], ["wifi", "Network"], ["disk space", "Alerts"], ["hotkey", "Shortcuts"], ["hide icons", "Hide icons"], ["shut down", "Lid action"], ["arm every day", "Lid action"]]) {
     await find.fill(query);
     await expect(page.getByText(`Settings matching “${query}”`)).toBeVisible();
     await expect(first, query).toHaveText(section + " ›");
@@ -1896,6 +1896,31 @@ test("the lid action stays off until it is armed, also after installing the powe
   await expect(page.getByRole("checkbox", { name: "Arm again every time Top Frame starts" })).not.toBeChecked();
   await expect(page.getByText(/^Off\. Closing the lid sleeps the Mac as usual\./)).toBeVisible();
   expect((await rpc("settings_get")).lid.arm_at_launch).toBe(false);
+});
+
+test("the lid action can arm and disarm by itself every day", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bw-adv", "1"));
+  await page.goto("/index.html#mock-settings");
+  const rpc = rpcIn(page), lid = async () => (await rpc("settings_get")).lid;
+  await rpc("lid_helper_install");
+  await page.locator('.nav[data-s="lid"], .nav', { hasText: "Lid action" }).first().click();
+  const armDay = page.getByRole("checkbox", { name: "Arm every day", exact: true }), offDay = page.getByRole("checkbox", { name: "Disarm every day", exact: true });
+  const armAt = page.getByLabel("Arm at", { exact: true }), offAt = page.getByLabel("Disarm at", { exact: true });
+  await expect(armDay).not.toBeChecked();
+  await expect(offDay).not.toBeChecked();
+  await expect(armAt).toBeDisabled();
+  await expect(offAt).toBeDisabled();
+  await armDay.check();
+  await offDay.check();
+  await expect(armAt).toBeEnabled();
+  await expect(offAt).toBeEnabled();
+  await expect(armAt).toHaveValue("22:00");
+  await expect(offAt).toHaveValue("07:00");
+  await armAt.fill("21:30");
+  await offAt.fill("06:45");
+  await expect.poll(async () => { const l = await lid(); return [l.arm_at_time, l.arm_time, l.disarm_at_time, l.disarm_time]; }).toEqual([true, 1290, true, 405]);
+  await expect(page.getByText(/It arms itself every day at 21:30\./)).toBeVisible();
+  await expect(page.getByText(/It disarms itself every day at 06:45\./)).toBeVisible();
 });
 
 test("opening every section and changing one switch leaves all other settings as they were", async ({ page }) => {
