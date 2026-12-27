@@ -1094,6 +1094,26 @@ test("pinning a command keeps the highlight on it", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Search commands" })).toHaveAttribute("aria-activedescendant", "cmdk-o0");
 });
 
+test("Shift+Enter pins and unpins the highlighted command without running it", async ({ page }) => {
+  await page.goto("/index.html#mock");
+  await page.keyboard.press("Meta+k");
+  const input = page.getByRole("combobox", { name: "Search commands" });
+  await input.press("ArrowDown");
+  const active = page.locator(".cmdk-i.on .grow"), label = await active.innerText();
+  await input.press("Shift+Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-activedescendant", "cmdk-o0");
+  await expect(active).toHaveText(label);
+  await expect(page.locator("#cmdk-count")).toHaveText("Pinned " + label);
+  await input.press("Shift+Enter");
+  await expect(input).toHaveAttribute("aria-activedescendant", "cmdk-o1");
+  await expect(page.locator("#cmdk-count")).toHaveText("Unpinned " + label);
+  await input.fill("zzqx");
+  await input.press("Shift+Enter");
+  await expect(input).toBeFocused();
+  await expect(page.getByText("No matching command")).toBeVisible();
+});
+
 test("scheduled appearance flips light/dark by the two times", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("bw-theme", "graphite"); localStorage.setItem("bw-appearance", "schedule"); localStorage.setItem("bw-schedule-dark", "00:00"); localStorage.setItem("bw-schedule-light", "23:59"); });
   await page.goto("/index.html#mock-settings");

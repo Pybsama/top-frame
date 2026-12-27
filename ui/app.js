@@ -1066,7 +1066,9 @@
         : [...all.filter((c) => pins.includes(c[1])), ...all.filter((c) => !pins.includes(c[1]))];
       if (m != null) shown = [["clock", `Timer: ${m} minutes`, "", async () => { const r = await call("timer_start", { secs: m * 60 }); toast(ok(r) ? `Timer: ${dur(m * 60)}` : errText(r, "start the timer"), !ok(r)); }], ...shown];
       // Spoken after typing pauses, so each keystroke does not announce.
-      clearTimeout(countT); countT = setTimeout(() => { count.textContent = shown.length ? `${shown.length} command${shown.length === 1 ? "" : "s"}` : "No matching commands"; }, 300);
+      clearTimeout(countT);
+      if (keep) count.textContent = (pins.includes(keep) ? "Pinned " : "Unpinned ") + keep;
+      else countT = setTimeout(() => { count.textContent = shown.length ? `${shown.length} command${shown.length === 1 ? "" : "s"}` : "No matching commands"; }, 300);
       sel = Math.min(sel, Math.max(0, shown.length - 1));
       // Toggling a pin reorders the list (or changes a search score): keep the highlight on the command.
       if (keep) { const k = shown.findIndex((c) => c[1] === keep); if (k >= 0) sel = k; }
@@ -1074,7 +1076,8 @@
         const b = tpl(`<button class="cmdk-i${i === sel ? " on" : ""}" role="option" id="cmdk-o${i}" aria-selected="${i === sel}"><span class="ib">${icon(ico)}</span><span class="grow"></span>${hint ? `<kbd>${keyHint(hint)}</kbd>` : ""}</button>`);
         $(".grow", b).textContent = label; b.addEventListener("click", () => run(i)); b.addEventListener("pointermove", () => { if (sel !== i) { sel = i; mark(); } });
         const pinned = pins.includes(label), pin = el("button", "cmdk-pin", pinned ? "★" : "☆");
-        pin.type = "button"; pin.tabIndex = -1; pin.setAttribute("aria-label", (pinned ? "Unpin " : "Pin ") + label); pin.title = pinned ? "Unpin this command" : "Pin this command to the top";
+        pin.type = "button"; pin.tabIndex = -1; pin.setAttribute("aria-label", (pinned ? "Unpin " : "Pin ") + label);
+        pin.setAttribute("aria-keyshortcuts", "Shift+Enter"); pin.title = (pinned ? "Unpin this command" : "Pin this command to the top") + " (" + keyHint("⇧Enter") + ")";
         pin.addEventListener("click", (ev) => { ev.stopPropagation(); const cur = cmdPins(); setCmdPins(pinned ? cur.filter((x) => x !== label) : [...cur.filter((x) => x !== label), label]); draw(label); mark(); q.focus(); });
         b.append(pin);
         return b;
@@ -1099,6 +1102,10 @@
       if (e.isComposing) return; // Return and the arrows belong to the input method
       if (e.key === "Tab") { e.preventDefault(); q.focus(); }
       else if (["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % Math.max(1, shown.length); mark(); }
+      else if (e.key === "Enter" && e.shiftKey) {
+        e.preventDefault();
+        if (!e.repeat) list.children[sel]?.querySelector(".cmdk-pin")?.click();
+      }
       else if (e.key === "Enter") { e.preventDefault(); run(sel); }
       else if (e.key === "Escape" || (cmdKey(e) && e.key.toLowerCase() === "k")) { e.preventDefault(); e.stopPropagation(); close(); }
     });
@@ -1128,7 +1135,7 @@
 
   /** Shortcuts for the ? cheat sheet and Settings › Shortcuts: one table, so the two lists cannot drift. [keys, label, scope?]. */
   const SHORTCUTS = [["⌘1 – ⌘4", "Dashboard tabs"], ["⌘K", "Command palette"], ["⌘P", "Keep the dashboard open"], ["⌘⇧C", "Copy the snapshot as JSON"], ["⌘⇧R", "Copy the health report as Markdown"], ["⌘,", "Settings"], ["?", "This list"],
-    ["esc  ⌘W", "Close"], ["/", "Filter processes", "Processes tab"], ["j  k", "Move through lists", "Processes and Network tabs"], ["⌘F", "Search settings", "Settings window"]];
+    ["esc  ⌘W", "Close"], ["⇧Enter", "Pin or unpin a command", "Command palette"], ["/", "Filter processes", "Processes tab"], ["j  k", "Move through lists", "Processes and Network tabs"], ["⌘F", "Search settings", "Settings window"]];
   console.assert(new Set(SHORTCUTS.map(([k]) => k)).size === SHORTCUTS.length, "duplicate shortcut keys");
   /** The keyboard shortcut cheat sheet (? in the dashboard). */
   async function cheats() {
