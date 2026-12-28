@@ -228,6 +228,7 @@ Five pillars. Each one is a click away in the dashboard, and every value can liv
 - **Order the real icons** from Settings or with `topframe move Tailscale after Wi-Fi` (needs Accessibility).
 - **Twelve chevron styles** (line, circle, grid, panel, dots…), at the left or the right end, and **icon spacing** from 1 to 28 px, or in one click (Tight / Compact / Roomy / macOS default).
 - **Layout editor** with app icons and drag-and-drop; per-app `topframe move`. Extras: app launchers, Shortcut buttons, separators, AirDrop, Lock screen, Siri, Quick Note, Notification Center, media keys, your Shortcuts and a user switcher.
+- **Menu bar colour**: one colour or a gradient, see-through, and red when the internet is down or the battery is low. A **colour picker** copies any colour on screen.
 - **Date**, **Today**, **Load average** and a **Privacy** indicator (● CAM / ● MIC only while the camera or microphone is in use).
 
 ### 5. Power & Lid Utilities
@@ -358,6 +359,7 @@ topframe powerbank on | off      topframe lid on | off | 60 | skip | cancel | st
 topframe search <text>           topframe separator add | remove
 topframe layout [set JSON|FILE]  topframe move <app> visible|hidden|always-hidden|forget
 topframe open-icon <icon>        topframe show-icon <icon> | icons | notification-center
+topframe tint RRGGBB [RRGGBB] | off | on        topframe color   (menu bar colour, colour picker)
 topframe move <icon> before | after <icon>
 open "topframe://toggle"         open "topframe://timer?minutes=25"
 ```

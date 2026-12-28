@@ -6,11 +6,12 @@
 //! see `ui`), so it stays at roughly 20 MB no matter how often the dashboard was opened.
 
 use crate::{
-    agents, alerts, audio, axbar, bar, battins, btbatt, calibration, charge, clipboard, cycles, dns, dvr, energy, fmt, hide, history,
-    hotspot, insights, iokit, itemmenu, layouts, lid, liveact, mcp, modes, moments, mouse, nethist, netmon, network_tools, personal, ping,
+    agents, alerts, audio, axbar, bar, battins, btbatt, calibration, charge, clipboard, color, cycles, dns, dvr, energy, fmt, hide,
+    history, hotspot, insights, iokit, itemmenu, layouts, lid, liveact, mcp, modes, moments, mouse, nethist, netmon, network_tools,
+    personal, ping,
     ping::lock,
     plan, plugins, profiles, rpc, rules, schedule, scratchpad,
-    settings::{AwakeSettings, HideSettings, LidSettings, ScheduleSettings, Settings},
+    settings::{AwakeSettings, HideSettings, LidSettings, ScheduleSettings, Settings, TintSettings},
     stats, switches, system, timeline, timemachine, tools, ui, vpn, weather, webhook, when, wifi,
 };
 use chrono::{DateTime, Local, Timelike};
@@ -208,6 +209,8 @@ pub struct AppState {
     /// Recent notices and what became of them (memory only).
     alert_log: Mutex<alerts::History>,
     outages: Mutex<history::Outages>,
+    /// The internet is down or the battery is low, as of the last sample: the menu bar colour may turn red.
+    trouble: AtomicBool,
     dns_applied: Mutex<Option<String>>,
     dns_restore: Mutex<Option<String>>,
     started: Instant,
@@ -3730,6 +3733,9 @@ fn spawn_sampler(app: AppHandle) {
                         }
                     }
                     on_battery = snap.battery.as_ref().is_some_and(|b| !b.on_ac && !b.charging);
+                    let battery = snap.battery.as_ref().map(|b| (b.percent, b.on_ac || b.charging));
+                    let wrong = !cfg.paused && color::trouble(lock(&st.outages).ongoing(), battery, cfg.alerts.battery_low);
+                    st.trouble.store(wrong, Relaxed);
                     // Focus / energy profiles: follow the power source while nothing is picked by
                     // hand. Only the knobs that need no password move here, so a cable moving never
                     // opens a dialog.
@@ -4129,6 +4135,10 @@ fn spawn_sampler(app: AppHandle) {
                 {
                     displays_watched = Instant::now();
                     watch_display(&a);
+                }
+                // The menu bar colour follows the screens and, where asked, trouble; drawn anew only on a change.
+                if color::wanted(&cfg.tint) && !dark {
+                    tint_update(&a);
                 }
                 // Long-running processes slowly collect freed-but-kept heap pages; hand them back.
                 if trimmed.elapsed() >= Duration::from_secs(300) {
@@ -5219,7 +5229,7 @@ fn register_hotkeys(app: &AppHandle, cfg: &Settings) {
     on.clear();
     for (id, _, _) in crate::settings::HOTKEYS {
         let needs_hide = matches!(id, "toggle" | "reveal_all" | "reveal_always" | "bar" | "find" | "notifications");
-        if needs_hide && !hide::supported() {
+        if needs_hide && !hide::supported() || id == "color" && !cfg!(target_os = "macos") {
             continue;
         }
         let Ok(sc) = hotkey_of(cfg, id).parse::<Shortcut>() else { continue };
@@ -5264,6 +5274,7 @@ fn hotkey_action(app: &AppHandle, id: &str) {
         "reveal_all" => hide_reveal_all(app),
         "reveal_always" => hide_toggle_always(app),
         "bar" => hidden_bar(app),
+        "color" => pick_color(app),
         "dashboard" => ui::open(app, "popover", None),
         "find" => ui::open_section_popover(app, "search"),
         "folder_cycle" => {
@@ -5563,6 +5574,48 @@ fn follow_displays(app: &AppHandle) {
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
     });
+}
+
+/// Settings › Menu bar › Colour: draws what the settings and the moment ask for, or takes it away.
+fn tint_update(app: &AppHandle) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        crate::platform::proc::autorelease(|| {
+            let st = a.state::<AppState>();
+            let cfg = lock(&st.cfg).tint.clone();
+            color::show(color::paint(&cfg, st.trouble.load(Relaxed)).as_ref());
+        })
+    });
+}
+
+/// The screen's colour picker, over whatever is in front.
+fn pick_color(app: &AppHandle) {
+    let _ = app.run_on_main_thread(|| crate::platform::proc::autorelease(color::pick));
+}
+
+/// `topframe tint [off | on | COLOUR [COLOUR2]]`: one colour, or two that run into each other.
+fn tint_cmd(tint: &mut TintSettings, arg: &str) -> Result<(), String> {
+    let usage = || "use: topframe tint off | on | RRGGBB [RRGGBB]".to_string();
+    let words: Vec<&str> = arg.split_whitespace().collect();
+    match words.as_slice() {
+        [] => {}
+        ["off"] => tint.style = "off".into(),
+        ["on"] => {
+            if tint.style == "off" {
+                tint.style = "solid".into();
+            }
+        }
+        [one] => {
+            tint.color = color::hex(one).ok_or_else(usage)?;
+            tint.style = "solid".into();
+        }
+        [one, two] => {
+            (tint.color, tint.color2) = (color::hex(one).ok_or_else(usage)?, color::hex(two).ok_or_else(usage)?);
+            tint.style = "gradient".into();
+        }
+        _ => return Err(usage()),
+    }
+    Ok(())
 }
 
 /// Per-display bars (#265): when the menu-bar display changes, rebuild the items for the new
@@ -6662,6 +6715,9 @@ fn apply_settings(app: &AppHandle, st: &AppState, settings: Settings) -> Result<
     {
         rebuild_bar(app);
     }
+    if old.tint != new.tint {
+        tint_update(app);
+    }
     if old.hide != new.hide && hide::supported() {
         let (cfg, was_enabled) = (new.hide.clone(), old.hide.enabled);
         let picked = hide::picks_more(&old.hide, &new.hide);
@@ -7453,6 +7509,18 @@ async fn cli_action(app: &AppHandle, action: &str, arg: &str) -> Result<Value, S
             return plugin_action(st.data_dir.clone(), cmd, json!({"id":rest,"source":rest,"enabled":sub == "enable"})).await;
         }
         "mode" => return mode_action(&st, arg),
+        "color" => pick_color(app),
+        "tint" => {
+            let mut tint = lock(&st.cfg).tint.clone();
+            tint_cmd(&mut tint, arg)?;
+            update_cfg(&st, |c| c.tint = tint.clone())?;
+            tint_update(app);
+            return to_json(match tint.style.as_str() {
+                "solid" => format!("solid {}", tint.color),
+                "gradient" => format!("gradient {} {}", tint.color, tint.color2),
+                _ => "off".into(),
+            });
+        }
         "dvr" => {
             let minutes = if arg.is_empty() { 1440 } else { arg.parse().map_err(|_| "use: topframe dvr [minutes]")? };
             let days = u64::from(lock(&st.cfg).dvr_keep_days);
@@ -8326,6 +8394,10 @@ pub async fn dispatch(app: &AppHandle, cmd: &str, args: Value) -> Result<Value, 
         "search_take" => to_json(std::mem::take(&mut *lock(&st.search_q))),
         "sys_action" => {
             let id = str_arg(&args, "id")?.to_string();
+            if id == "pick_color" && cfg!(target_os = "macos") {
+                pick_color(app);
+                return to_json("Click any colour on screen");
+            }
             to_json(blocking(move || system::action(&id)).await??)
         }
         "sys_toggles" => to_json(blocking(system::toggles).await?),
@@ -9295,6 +9367,7 @@ pub fn run() {
                 rules: Mutex::new(rules::Store::load(&data_dir.join("rules.json"))),
                 alert_log: Mutex::new(alerts::History::default()),
                 outages: Mutex::new(history::Outages::load(&data_dir.join("outages.json"))),
+                trouble: AtomicBool::new(false),
                 dns_applied: Mutex::new(None),
                 dns_restore: Mutex::new(None),
                 data_dir,
@@ -9494,6 +9567,23 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tint_takes_off_on_one_colour_or_two() {
+        let mut t = TintSettings::default();
+        super::tint_cmd(&mut t, "on").unwrap();
+        assert_eq!((t.style.as_str(), t.color.as_str()), ("solid", "#0a84ff"));
+        super::tint_cmd(&mut t, "FF0000 #00ff00").unwrap();
+        assert_eq!((t.style.as_str(), t.color.as_str(), t.color2.as_str()), ("gradient", "#ff0000", "#00ff00"));
+        super::tint_cmd(&mut t, "on").unwrap();
+        assert_eq!(t.style, "gradient", "on keeps what was chosen");
+        super::tint_cmd(&mut t, "off").unwrap();
+        super::tint_cmd(&mut t, "#123456").unwrap();
+        assert_eq!(t.style, "solid");
+        let before = t.clone();
+        assert!(super::tint_cmd(&mut t, "#000000 green").is_err() && super::tint_cmd(&mut t, "a b c").is_err());
+        assert_eq!(t, before, "a wrong word changes nothing");
+    }
+
     use super::*;
 
     #[test]

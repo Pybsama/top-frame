@@ -3451,3 +3451,22 @@ test("with larger text a saved layout keeps its name on a line, and no box stick
     expect(out, section).toEqual([]);
   }
 });
+
+test("Settings › Menu bar › Colour: the rows follow the style, and picks are saved", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.locator('.nav[data-id="menubar"]').click();
+  const tint = async () => (await rpcIn(page)("settings_get")).tint;
+  const group = page.locator("section.group", { has: page.getByRole("heading", { name: "Colour", exact: true }) });
+  const first = group.getByLabel("Menu bar colour", { exact: true }).and(page.locator("input"));
+  const second = group.getByLabel("Second menu bar colour");
+  await expect(first).toBeHidden();
+  await expect(second).toBeHidden();
+  await group.locator("select").first().selectOption("gradient");
+  await expect(second).toBeVisible();
+  await second.fill("#00ff00");
+  await group.getByRole("checkbox", { name: "Turn red on trouble" }).check();
+  await expect.poll(tint).toMatchObject({ style: "gradient", color2: "#00ff00", trouble: true });
+  await group.locator("select").first().selectOption("solid");
+  await expect(first).toBeVisible();
+  await expect(second).toBeHidden();
+});

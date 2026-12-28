@@ -55,7 +55,7 @@ pub static ONLY_PICKS_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::At
 /// The fields `Settings::load` last had to change, as (field, value now in use), for the Settings page.
 static ADJUSTED: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 /// Global shortcuts that can be changed: (id, default accelerator, what it does).
-pub const HOTKEYS: [(&str, &str, &str); 12] = [
+pub const HOTKEYS: [(&str, &str, &str); 13] = [
     ("toggle", "Alt+Cmd+Comma", "Reveal or hide menu bar icons"),
     ("reveal_all", "Ctrl+Alt+Cmd+Comma", "Reveal every icon"),
     ("reveal_always", "", "Reveal only what is Always hidden"),
@@ -63,6 +63,7 @@ pub const HOTKEYS: [(&str, &str, &str); 12] = [
     ("dashboard", "Alt+Cmd+Period", "Open the dashboard"),
     ("find", "Alt+Cmd+KeyK", "Find a menu bar icon"),
     ("notifications", "", "Open Notification Center"),
+    ("color", "", "Pick a colour from the screen"),
     ("awake", "Alt+Cmd+KeyA", "Keep awake on or off"),
     ("pause", "Alt+Cmd+KeyP", "Pause or resume monitoring"),
     ("timer", "", "Start or stop a 25 minute focus timer"),
@@ -383,6 +384,44 @@ impl ScheduleSettings {
             None => one_of(&mut self.repeat, &SCHEDULE_REPEAT, "daily"),
         }
         self.warn_s = self.warn_s.min(300);
+    }
+}
+
+/// Settings › Menu bar › Colour (macOS): a see-through colour drawn over the menu bar.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct TintSettings {
+    /// "off", "solid" (`color`) or "gradient" (`color` on the left to `color2` on the right).
+    pub style: String,
+    /// "#rrggbb".
+    pub color: String,
+    pub color2: String,
+    /// How solid, in percent: the icons and the clock stay readable through it.
+    pub opacity: u32,
+    /// A solid line in the colour along the bottom of the menu bar.
+    pub line: bool,
+    /// Red while the internet is down or the battery is low, whatever the style.
+    pub trouble: bool,
+}
+
+pub const TINT_STYLES: [&str; 3] = ["off", "solid", "gradient"];
+
+impl Default for TintSettings {
+    fn default() -> Self {
+        TintSettings { style: "off".into(), color: "#0a84ff".into(), color2: "#bf5af2".into(), opacity: 25, line: false, trouble: false }
+    }
+}
+
+impl TintSettings {
+    pub fn sanitize(&mut self) {
+        let usual = TintSettings::default();
+        if !TINT_STYLES.contains(&self.style.as_str()) {
+            self.style = usual.style;
+        }
+        for (color, fallback) in [(&mut self.color, usual.color), (&mut self.color2, usual.color2)] {
+            *color = crate::color::hex(color).unwrap_or(fallback);
+        }
+        self.opacity = self.opacity.clamp(5, 60);
     }
 }
 
@@ -846,6 +885,7 @@ pub struct Settings {
     pub clocks: Vec<String>,
     pub alerts: AlertSettings,
     pub hide: HideSettings,
+    pub tint: TintSettings,
     /// Global shortcuts by `HOTKEYS` id: an accelerator such as `Alt+Cmd+KeyA`, or "" for none.
     /// Missing ids keep their default.
     pub hotkeys: BTreeMap<String, String>,
@@ -1018,6 +1058,7 @@ impl Default for Settings {
             clocks: vec![],
             alerts: AlertSettings::default(),
             hide: HideSettings::default(),
+            tint: TintSettings::default(),
             hotkeys: BTreeMap::new(),
             menu_hide: vec![],
             menu_order: vec![],
@@ -1518,6 +1559,7 @@ impl Settings {
         dedupe(&mut self.metered_wifi);
         self.metered_wifi.truncate(32);
         self.data_plan.sanitize();
+        self.tint.sanitize();
         self.dns_custom = match self.dns_custom.trim().parse::<std::net::IpAddr>() {
             Ok(ip) if !ip.is_loopback() && !ip.is_unspecified() => ip.to_string(),
             _ => String::new(),

@@ -43,6 +43,12 @@ Scripts, Shortcuts and other apps do not know this name. Use the full path `"/Ap
 
 An `<icon>` is an app's name, its bundle id, a short name you gave it, or one of macOS's own: `battery`, `bluetooth` (or `bt`), `clock`, `displays`, `keyboard`, `sound`, `wifi`, `screen mirroring`, `control center`.
 
+## Menu bar colour and colour picker (macOS)
+
+- `topframe tint RRGGBB [RRGGBB]`: colour the menu bar, with one colour or with two that run into each other. Example: `$ topframe tint 0a84ff bf5af2`. Reply: the style and colours now in use. Put quotes around a colour written with `#`.
+- `topframe tint off|on`: take the colour away, or bring it back. Without a word, `topframe tint` prints what is in use.
+- `topframe color`: pick a colour from the screen with macOS's magnifier; it is copied as `#rrggbb`. Example: `$ topframe color`. Press Escape to cancel.
+
 ## Windows and the dashboard
 
 - `topframe open` (aliases `topframe dashboard`): open the dashboard. Example: `$ topframe open`. The popover window appears under the menu bar.

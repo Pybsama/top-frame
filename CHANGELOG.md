@@ -7,9 +7,16 @@ features of its own.**
 
 ## Unreleased
 
-**The lid action can arm and disarm itself every day at times you pick.**
+**Colour your menu bar, pick any colour off the screen, and let the lid action arm and disarm itself every day.**
 
 ### Added
+
+- **Menu bar colour (macOS).** **Settings › Menu bar › Colour** draws a see-through colour over the menu bar: one
+  colour or two that run into each other, five strengths, and an optional line underneath. Clicks go through it.
+  **Turn red on trouble** colours it red while the internet is down or the battery is low and unplugged. Also
+  `topframe tint RRGGBB [RRGGBB]` and `topframe tint off`.
+- **Colour picker (macOS).** `topframe color`, the Mac toolbox, the command palette or a shortcut of your own open
+  macOS's magnifier; the colour you click is copied as `#rrggbb`.
 
 - **Settings › Lid action › Every day:** **Arm every day** at a local time (22:00 by default) and, optionally,
   **Disarm every day** at another time (07:00 by default), for example in the morning so closing the lid sleeps

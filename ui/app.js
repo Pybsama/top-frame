@@ -66,7 +66,7 @@
   const appTraffic = () => !portable() || document.documentElement.classList.contains("app-traffic");
   const trafficOnly = (n) => { n.dataset.traffic = "1"; return n; };
   /** The shortcuts that do something here: those for menu bar icons need macOS (`register_hotkeys` in app.rs). */
-  const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "bar", "find", "notifications"].includes(h.id)) : defs);
+  const usableKeys = (defs) => (portable() ? defs.filter((h) => !["toggle", "reveal_all", "reveal_always", "bar", "find", "notifications", "color"].includes(h.id)) : defs);
   const macOnly = (n) => { n.dataset.mac = "1"; return n; };
   /** The backend's message when there is one; otherwise names the action, so "Could not start the timer" beats "Failed". */
   const errText = (v, action) => (v && v.__error) || (action ? `Could not ${action}` : "Failed");
@@ -297,7 +297,8 @@
   // The Mac toolbox: [id, palette label, palette keywords, button label]. The first three are switches.
   const MAC_ACTIONS = [["dark_mode", "Toggle Dark Mode", "appearance night light", "Dark Mode"], ["desktop_icons", "Show or hide desktop icons", "clean desk presentation", "Desktop icons"], ["hidden_files", "Show or hide hidden files", "finder dotfiles", "Hidden files"],
     ["restart_finder", "Restart Finder", "relaunch", "Restart Finder"], ["restart_dock", "Restart the Dock", "relaunch", "Restart Dock"], ["screen_saver", "Start the screen saver", "lock away", "Screen saver"],
-    ["mic_mute", "Mute or unmute the microphone", "mic input silence", "Mute mic"], ["eject", "Eject all external disks", "unmount usb drive", "Eject disks"]];
+    ["mic_mute", "Mute or unmute the microphone", "mic input silence", "Mute mic"], ["eject", "Eject all external disks", "unmount usb drive", "Eject disks"],
+    ["pick_color", "Pick a colour from the screen", "colour color picker eyedropper hex", "Pick colour"]];
   const THERMAL = ["Nominal", "Fair", "Serious", "Critical"];
   /** One Mac toolbox action. Eject asks first: it can fail a backup or copy still writing to a disk (#529). Null when cancelled. */
   async function runMac(id, label) {
@@ -957,7 +958,7 @@
     general: ["launch at login", "check for updates", "automatic updates", "permissions", "location services", "full disk access", "timezone clocks", "screenshot", "speed test schedule", "low power mode energy profile"],
     appearance: ["theme", "dark mode", "light mode", "accent color", "text font size", "compact density", "snow christmas lights"],
     dashboard: ["simple numbers", "detailed cards", "temperature unit celsius fahrenheit", "units"],
-    menubar: ["menu bar items", "icon spacing", "numbers only", "graph style", "weather", "calendar next meeting", "clock 12 hour", "separator"],
+    menubar: ["menu bar items", "menu bar colour tint gradient", "icon spacing", "numbers only", "graph style", "weather", "calendar next meeting", "clock 12 hour", "separator"],
     hide: ["hide menu bar icons", "hidden icons", "bartender ice dimble hidden bar", "hidden icons in a floating second bar below the menu bar", "chevron", "icon order", "reveal", "show an icon when a condition rule trigger", "switch menu bar layout profile snapshot by itself automatically"],
     keys: ["keyboard shortcuts hotkeys"],
     battery: ["charge limit", "stop charging at 80 85 90 95 percent", "smart charging", "battery health cycles", "calibration", "energy use by app"],
@@ -4229,6 +4230,26 @@
   const MOD_KINDS = [["This Mac", ["gpu", "disk", "batt", "cpu", "mem", "temp", "power", "fan", "load"]], ["Network", ["net", "ping", "wifi", "today", "vpn", "hotspot"]],
     ["Your day", ["clock", "date", "meeting", "reminders", "timer", "countdown", "weather"]], ["More", []]];
 
+  /** A see-through colour over the menu bar (`settings.tint`, drawn by color.rs). */
+  function tintGroup() {
+    const T = S.tint;
+    const colour = (k, label) => {
+      const i = el("input"); i.type = "color"; i.value = T[k]; i._settingPath = settingPath(T, k); i.setAttribute("aria-label", label);
+      i.addEventListener("change", () => { T[k] = i.value; save(); });
+      return i;
+    };
+    const style = choose([["off", "Off"], ["solid", "One colour"], ["gradient", "Two colours"]], T, "style");
+    const coloured = onlyWith(style, () => T.style !== "off",
+      row("Colour", null, colour("color", "Menu bar colour")),
+      row("Line underneath", "A solid line along the bottom of the menu bar", onoff(T, "line")));
+    const second = onlyWith(style, () => T.style === "gradient", row("Second colour", "The first runs into this one, from left to right", colour("color2", "Second menu bar colour")));
+    return group("Colour",
+      row("Menu bar colour", "Drawn over the menu bar, and see-through. Clicks go through it", style),
+      coloured[0], ...second, coloured[1],
+      row("Strength", "How solid the colour is", choose([[10, "Faint"], [15, "Light"], [25, "Medium"], [40, "Strong"], [60, "Very strong"]], T, "opacity")),
+      row("Turn red on trouble", "While the internet is down, or the battery is low and unplugged", onoff(T, "trouble")));
+  }
+
   function menuBarGroups() {
     const wrap = el("div", "mods2"), addWrap = el("div", "addmods");
     const add = (id) => { if (!S.bar.includes(id)) { S.bar = [...S.bar, id]; save(); redraw(); setup[id]?._unfold(); } };
@@ -4380,6 +4401,7 @@
         macOnly(spacingRow()),
         row("Update every", "Longer intervals use less energy", choose(SPEEDS, S, "bar_interval_s")),
         adv(row("On battery, update every", "Saves battery while unplugged", choose([[0, "Same as above"], [10, "10 s"], [30, "30 s"], [60, "1 min"]], S, "battery_interval_s", 0)))),
+      macOnly(tintGroup()),
       setup.countdown = fold(group("Countdowns", cdEditor(), note("The bar shows the nearest one as 12d, or today on the day. Past countdowns drop off the bar."))),
       macOnly(fold(group("When the bar runs out of room",
         row("Keep my priority modules", "When the bar is full, the lowest-ranked modules are hidden first", onoff(S, "bar_overflow")),
@@ -5974,7 +5996,7 @@
 
   const SECTION_FIELDS = {
     general: ["paused", "dock_icon", "update_check", "update_beta", "timer_sound", "clocks", "profiles", "paused_until", "screenshot_clipboard", "speed_every_h"], plugins: ["plugins_ov", "plugins_tools"], dashboard: ["ui_keep_s", "insights"], dvr: ["dvr_enabled", "timeline_enabled", "dvr_keep_days", "agent_history", "leak_hours"],
-    menubar: ["bar", "bar_mode", "tray_number", "bar_labels", "bar_interval_s", "battery_interval_s", "widgets", "bar_text_only", "menu_hide", "sep_opacity", "clock_12h", "bar_templates", "bar_thresholds", "bar_icons", "bar_overflow", "bar_priority", "bar_only_active", "menu_order", "countdowns", "weather", "timemachine", "bt_device", "bt_interval_s", "audio_interval_s", "battery", "ping_loss_in_bar", "power_full_w", "temp_full_c"],
+    menubar: ["bar", "bar_mode", "tray_number", "bar_labels", "bar_interval_s", "battery_interval_s", "widgets", "bar_text_only", "menu_hide", "sep_opacity", "clock_12h", "bar_templates", "bar_thresholds", "bar_icons", "bar_overflow", "bar_priority", "bar_only_active", "menu_order", "countdowns", "weather", "timemachine", "bt_device", "bt_interval_s", "audio_interval_s", "battery", "ping_loss_in_bar", "power_full_w", "temp_full_c", "tint"],
     alerts: ["alerts", "mode_auto", "mode_when", "rules_allow_commands", "webhooks"], ping: ["ping_hosts", "ping_interval_s", "ping_warn_ms", "loss_warn_pct", "loss_bad_pct", "loss_window", "loss_mode", "active_interval_s", "active_burst", "dns_probe", "captive_check", "public_ip", "vpn_geo", "dns_auto_revert", "net_apps", "net_apps_history", "dns_custom", "plan_down_mbps", "plan_up_mbps", "ptr_lookups", "slow_probes_on_battery", "metered_wifi", "data_plan"],
     awake: ["awake"], powerbank: ["powerbank"], hide: ["hide", "layouts", "bar_displays"], lid: ["lid"], schedule: ["schedule"], battery: ["charge_smart", "charge_full_by", "charge_hot_pause"], keys: ["hotkeys"], appearance: [] , about: [], thanks: []
   };

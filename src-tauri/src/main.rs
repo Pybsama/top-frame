@@ -17,6 +17,7 @@ mod btbatt;
 mod calibration;
 mod charge;
 mod clipboard;
+mod color;
 mod countdown;
 mod cycles;
 mod dns;
@@ -111,6 +112,9 @@ Usage: topframe [COMMAND]
   reveal-all          reveal everything, including Always Hidden
   reveal-always       reveal only what is Always Hidden, or hide it again
   bar                 show the hidden icons in a bar under the chevron, or close it
+  tint [off|on|RRGGBB [RRGGBB]]
+                      colour the menu bar: one colour, or two that run into each other
+  color               pick a colour from the screen; it is copied as #rrggbb
   show-icon <icon>    bring one hidden icon back for a few seconds
   open-icon <icon>    open an icon's menu, hidden or not (needs Accessibility)
   notification-center open Notification Center, also while the clock is hidden
@@ -197,6 +201,8 @@ const COMMANDS: &[&str] = &[
     "show-all",
     "reveal-always",
     "bar",
+    "tint",
+    "color",
     "show-icon",
     "open-icon",
     "notification-center",
