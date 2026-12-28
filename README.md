@@ -196,7 +196,7 @@ Five pillars. Each one is a click away in the dashboard, and every value can liv
 - **Sensors**: grouped temperatures, **Bluetooth** peripheral batteries, and **Clocks** for any time zones. Plus **Power & fans** (fan speeds, whole-Mac power, voltages, currents, cluster and GPU clocks).
 - **New in 5.0**: weather, next meeting, reminders, Time Machine and countdowns in the menu bar.
 - **Widgets per module**: history bars, history line, bar, ring, pie or number only, and a global **Numbers only** switch. One item per module or one combined item.
-- **Dashboard**: a **Simple** view of large or compact number tiles (click one for its card) and a **Detailed** view of cards; pick which in Settings › Dashboard.
+- **Dashboard**: a **Simple** view of large or compact number tiles (click one for its card) and a **Detailed** view of cards; pick which in Settings › Dashboard. In the command palette (⌘K), use the arrow keys to highlight a command and Shift+Enter to pin or unpin it.
 
 ### 2. Ping, DNS & Network
 
