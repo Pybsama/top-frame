@@ -3041,7 +3041,6 @@ svg {
   .hero-intro { animation: lift linear both; animation-timeline: scroll(root); animation-range: 0 75vh; }
   .product-window { animation: flatten linear both; animation-timeline: scroll(root); animation-range: 0 55vh; }
   .hero-back { translate: 0 0; animation: back-in 1100ms 650ms var(--ease-out) both, float-up linear both; animation-timeline: auto, scroll(root); animation-range: normal, 0 90vh; }
-  .privacy-landscape { animation: drift linear both; animation-timeline: view(); }
   .closing-art img { animation: zoom linear both; animation-timeline: view(); animation-range: entry 0% cover 65%; }
   .stats .stat { animation: none; }
 }
@@ -3049,11 +3048,7 @@ svg {
 @keyframes lift { to { transform: translateY(-10vh); opacity: 0.15; } }
 @keyframes flatten { from { transform: perspective(1400px) rotateX(13deg) scale(0.94); } to { transform: none; } }
 @keyframes float-up { to { translate: 0 -18%; } }
-@keyframes drift { from { transform: translateY(-5%); } to { transform: translateY(5%); } }
 @keyframes zoom { from { transform: scale(1.2); } to { transform: scale(1); } }
-
-/* Keep below-the-fold sections out of rendering until needed */
-.platforms, .compare, .downloads, .privacy, .faq, .feedback, .closing, .site-footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 
 @media (max-width: 60rem) {
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.5rem; }
