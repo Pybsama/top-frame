@@ -207,6 +207,8 @@ const GATED: &[Gate] = &[
     ("wifi", |c| c.wifi, "Wi-Fi details"),
     ("sensors", |c| c.sensors, "sensors"),
     ("bar_spacing", |c| c.bar_layout_control, "menu bar spacing"),
+    ("tint", |c| c.bar_layout_control, "the menu bar colour"),
+    ("color", |c| c.bar_layout_control, "picking a colour from the screen"),
     ("trigger:calls", |c| c.call_audio_triggers, "the call keep-awake trigger"),
     ("trigger:audio", |c| c.call_audio_triggers, "the audio keep-awake trigger"),
 ];

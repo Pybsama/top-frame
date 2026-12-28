@@ -1094,6 +1094,26 @@ test("pinning a command keeps the highlight on it", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Search commands" })).toHaveAttribute("aria-activedescendant", "cmdk-o0");
 });
 
+test("Shift+Enter pins and unpins the highlighted command without running it", async ({ page }) => {
+  await page.goto("/index.html#mock");
+  await page.keyboard.press("Meta+k");
+  const input = page.getByRole("combobox", { name: "Search commands" });
+  await input.press("ArrowDown");
+  const active = page.locator(".cmdk-i.on .grow"), label = await active.innerText();
+  await input.press("Shift+Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-activedescendant", "cmdk-o0");
+  await expect(active).toHaveText(label);
+  await expect(page.locator("#cmdk-count")).toHaveText("Pinned " + label);
+  await input.press("Shift+Enter");
+  await expect(input).toHaveAttribute("aria-activedescendant", "cmdk-o1");
+  await expect(page.locator("#cmdk-count")).toHaveText("Unpinned " + label);
+  await input.fill("zzqx");
+  await input.press("Shift+Enter");
+  await expect(input).toBeFocused();
+  await expect(page.getByText("No matching command")).toBeVisible();
+});
+
 test("scheduled appearance flips light/dark by the two times", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("bw-theme", "graphite"); localStorage.setItem("bw-appearance", "schedule"); localStorage.setItem("bw-schedule-dark", "00:00"); localStorage.setItem("bw-schedule-light", "23:59"); });
   await page.goto("/index.html#mock-settings");
@@ -3450,4 +3470,23 @@ test("with larger text a saved layout keeps its name on a line, and no box stick
     }));
     expect(out, section).toEqual([]);
   }
+});
+
+test("Settings › Menu bar › Colour: the rows follow the style, and picks are saved", async ({ page }) => {
+  await page.goto("/index.html#mock-settings");
+  await page.locator('.nav[data-id="menubar"]').click();
+  const tint = async () => (await rpcIn(page)("settings_get")).tint;
+  const group = page.locator("section.group", { has: page.getByRole("heading", { name: "Colour", exact: true }) });
+  const first = group.getByLabel("Menu bar colour", { exact: true }).and(page.locator("input"));
+  const second = group.getByLabel("Second menu bar colour");
+  await expect(first).toBeHidden();
+  await expect(second).toBeHidden();
+  await group.locator("select").first().selectOption("gradient");
+  await expect(second).toBeVisible();
+  await second.fill("#00ff00");
+  await group.getByRole("checkbox", { name: "Turn red on trouble" }).check();
+  await expect.poll(tint).toMatchObject({ style: "gradient", color2: "#00ff00", trouble: true });
+  await group.locator("select").first().selectOption("solid");
+  await expect(first).toBeVisible();
+  await expect(second).toBeHidden();
 });

@@ -5,18 +5,28 @@ is the macOS-only line (released at the time as 2.0.0–2.4.0 and renumbered), a
 block of 0.x releases. **3.0.0 rolls every build from 2.3 to 2.6 into the one version to install, and adds no
 features of its own.**
 
-## Unreleased
+## 5.1.10
 
-**The lid action can arm and disarm itself every day at times you pick.**
+**Colour your menu bar, pick any colour off the screen, and let the lid action arm and disarm itself every day.**
 
 ### Added
 
+- **Menu bar colour (macOS).** **Settings › Menu bar › Colour** draws a see-through colour over the menu bar: one
+  colour or two that run into each other, five strengths, and an optional line underneath. Clicks go through it.
+  **Turn red on trouble** colours it red while the internet is down or the battery is low and unplugged. Also
+  `topframe tint RRGGBB [RRGGBB]` and `topframe tint off`.
+- **Colour picker (macOS).** `topframe color`, the Mac toolbox, the command palette or a shortcut of your own open
+  macOS's magnifier; the colour you click is copied as `#rrggbb`.
 - **Settings › Lid action › Every day:** **Arm every day** at a local time (22:00 by default) and, optionally,
   **Disarm every day** at another time (07:00 by default), for example in the morning so closing the lid sleeps
   the Mac during the day. Arming needs the power helper installed and never asks for a password. A time the Mac
   slept through is skipped for arming, never armed late, as with Scheduled power; a disarm that was slept
   through still happens when the Mac wakes that day.
 - `lid_status` reports `auto_at` and `auto_off_at` ("HH:MM" when set), and the lid report names both times.
+
+### Fixed
+
+- Command palette: **Shift+Enter** pins or unpins the highlighted command, so it can be done from the keyboard.
 
 ## 5.1.9
 
